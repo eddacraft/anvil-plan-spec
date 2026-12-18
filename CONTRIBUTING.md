@@ -80,8 +80,8 @@ Current public-only contribution candidates:
 
 These slices need only this public checkout and public dependencies; no private
 consumer repository, publishing token, or production service is required.
-REL-005's Rust and bash implementations agree (`test/release-parity.sh`);
-whether PowerShell must carry it too is an open maintainer question.
+REL-005's Rust, bash and PowerShell implementations agree byte for byte
+(`test/release-parity.sh`; set `APS_PWSH` when `pwsh` is not on `PATH`).
 TEAM/PROG implementation and CLI-002 remain design/dependency-gated.
 
 ### Local development checks

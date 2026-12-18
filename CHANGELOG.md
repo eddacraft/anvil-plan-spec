@@ -18,9 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `--force`. The prose record drives the closeout — no JSON sidecar.
   The bash CLI now carries the same surface (`lib/release.sh`), byte-identical
   to Rust over the shared `test/fixtures/release-*/` corpus
-  (`test/release-parity.sh`, run in CI). The PowerShell CLI has no
-  orchestration commands; whether it must carry `release` before REL-005 is
-  Complete is an open question.
+  (`test/release-parity.sh`, run in CI), and so does the PowerShell CLI
+  (`bin/aps.ps1 release`, `lib/Release.psm1`): the same harness now runs
+  every case under all three CLIs, including the files `close --apply` and
+  `new` write (D-005).
 
 ## [0.9.0] - 2026-09-23
 
