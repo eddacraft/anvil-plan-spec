@@ -554,6 +554,31 @@ is promoted back to the relevant module.
   never demotes: on a `Complete` item it is a no-op warning. Lint was already
   three-way and needed no change; recorded as index D-049.
 
+### CIB-015: Confine index module links to the plan root
+
+- **Status:** Complete: 2026-12-19
+- **Intent:** Stop `## Modules` links that leave the plan tree from passing as
+  valid modules, and stop lint from probing arbitrary paths.
+- **Expected Outcome:** W019 reports `Module link target outside plan root`
+  for absolute targets and `..` climbs above the index directory, without
+  checking whether they exist; A004 reports `outside-root:` likewise. Rust,
+  bash, and PowerShell agree.
+- **Validation:** `cargo test --manifest-path cli/Cargo.toml link_escapes_root`;
+  `bash test/cli-parity.sh` (`link-root/plans` fixture)
+- **Identified in:** ISS-002
+- **Files:** `cli/src/lint.rs`, `cli/src/audit.rs`, `lib/rules/common.sh`,
+  `lib/rules/index.sh`, `lib/rules/Index.psm1`, `lib/audit.sh`,
+  `test/fixtures/link-root/`
+- **Confidence:** high
+- **Dependencies:** none
+- **Results:** One lexical helper per CLI (`link_escapes_root`,
+  `aps_link_escapes_root`, `Test-ApsLinkEscapesRoot`) accepts `/` and `\`
+  separators and treats a leading separator as absolute. ISS-002 proposed
+  `realpath`; lexical confinement was chosen instead because it never touches
+  the filesystem for an out-of-tree path (the disclosure concern) and behaves
+  identically on every platform. The bash helper splits with `read`, not word
+  splitting, so segments are never globbed.
+
 ### CIB-016: Read terminal header suffixes in orchestration
 
 - **Status:** Draft
@@ -580,7 +605,7 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 13/15 work items Complete
+- **Progress:** 14/16 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 remains Draft and isolated in its own worktree. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -594,7 +619,8 @@ is promoted back to the relevant module.
   adoption) completed on 2026-09-18. CIB-013 (anvil-style Left/Right setup step
   navigation) completed on 2026-09-18. CIB-014 (optional `Merged` work-item
   state, D-049) completed on 2026-12-19; its verification found CIB-016
-  (orchestration ignores terminal header suffixes), now Draft.
+  (orchestration ignores terminal header suffixes), now Draft. CIB-015 (index
+  module links confined to the plan root, ISS-002) completed on 2026-12-19.
 
 ## Decisions
 
@@ -627,6 +653,12 @@ is promoted back to the relevant module.
   match Rust/bash for mixed-case paths; collision warnings stay with their
   parent file in text and JSON. Full-text parity includes valid files and
   counts so discovery differences cannot hide behind identical warnings.
+- **D-008:** Plan-root link confinement — _decided 2026-12-19: lexical, not
+  `realpath`._ ISS-002 proposed canonicalising module links; CIB-015 instead
+  rejects absolute targets and `..` climbs above the index directory without
+  touching the filesystem, so an out-of-tree path is never probed and the
+  result is identical on every platform. A symlink inside the plan root that
+  points elsewhere is the repository owner's deliberate choice and still passes.
 - **D-009:** Rust toolchain — _decided 2026-12-19: pin an exact version._
   Tracking `stable` lets a new release add lints that turn CI red unannounced,
   and a `stable` toolchain file does not update an already-installed stale

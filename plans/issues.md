@@ -38,12 +38,13 @@ three-way parity verified bash = Rust = PowerShell.
 
 ### ISS-002: Link checks follow paths outside the plan root
 
-| Field      | Value       |
-| ---------- | ----------- |
-| Status     | Open        |
-| Severity   | Low         |
-| Discovered | DOGFOOD-002 |
-| Module     | VAL         |
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-19) |
+| Severity   | Low                 |
+| Discovered | DOGFOOD-002         |
+| Module     | VAL                 |
+| Work Item  | CIB-015             |
 
 **Context:** W019 / A004 existence checks resolve `../`-style link targets
 without confining them to the plan root, so an out-of-tree file that exists
@@ -54,6 +55,15 @@ bash + PowerShell engines.
 
 **Impact:** Semantically invalid index links pass; minor information
 disclosure in shared CI logs.
+
+**Resolution (CIB-015):** Module links are confined to the directory holding
+the index in all three CLIs and in `aps audit` (Rust and bash). The check is
+lexical rather than `realpath`-based: an absolute target, or one whose `..`
+segments climb above the root (`/` or `\` separators), is reported as
+"outside plan root" without touching the filesystem, so out-of-tree paths are
+never probed and the result does not depend on symlinks or platform path
+rules. W006 skips such targets. Pinned by `test/fixtures/link-root/` in the
+cross-CLI parity corpus and a Rust unit test.
 
 ---
 
@@ -564,6 +574,27 @@ verifies `anvil --version`. The merge gate runs only when `ANVIL_LICENSE` is
 present and otherwise emits a visible notice instead of failing. The dead URL
 comes from anvil's own `anvil init` template; the upstream fix is tracked in
 `eddacraft/anvil-001`.
+
+### ISS-020: bash output rewrites backslashes in finding messages
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | CIB        |
+
+**Context:** `lib/output.sh` prints findings with `echo -e`, so escape
+sequences inside a message are interpreted. A W019/A004 target such as
+`\\server\x` prints as `\server\x` in bash but verbatim in Rust and
+PowerShell, and `..\x41.aps.md` would print as `..A.aps.md`. Found by the
+CIB-015 verifier; present on `main` before that change.
+
+**Impact:** Byte-for-byte parity silently fails for messages that contain
+backslashes; the current parity fixtures avoid escape sequences, so CI does
+not catch it.
+
+---
 
 ## Questions
 
