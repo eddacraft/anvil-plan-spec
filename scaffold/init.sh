@@ -136,11 +136,10 @@ install_cli() {
   info "bin/aps + lib/ (CLI)"
 }
 
-# Install the APS planning skill and commands
+# Install the APS planning skill (no slash commands: D-015/D-023)
 install_skill() {
   local target_dir="$1"
   local skill_dir="$target_dir/aps-planning"
-  local commands_dir="$target_dir/.claude/commands"
 
   step "Installing APS planning skill"
 
@@ -158,13 +157,6 @@ install_skill() {
   chmod +x "$skill_dir/scripts/"*.sh
 
   info "aps-planning/ (skill, references, scripts)"
-
-  # Slash commands
-  mkdir -p "$commands_dir"
-  copy_or_download "scaffold/commands/plan.md" "$commands_dir/plan.md"
-  copy_or_download "scaffold/commands/plan-status.md" "$commands_dir/plan-status.md"
-
-  info ".claude/commands/ (plan, plan-status)"
 }
 
 # Set up PATH so `aps` works without ./bin/ prefix

@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Pinned Rust toolchain (CIB-009, ISS-016)** — `rust-toolchain.toml` pins
+  the exact Rust version CI and release builds install, so local
+  `cargo clippy` reports CI's lint set. `test/run.sh` fails if the pin and
+  the workflows disagree.
+
+### Fixed
+
+- **Index module links stay inside the plan root (CIB-015, ISS-002)** — W019
+  and `aps audit` A004 now report a `## Modules` link that is absolute or
+  climbs above the index directory as outside the plan root, without probing
+  the filesystem for it. Previously such a link passed if the out-of-tree file
+  existed. Same behaviour in Rust, bash, and PowerShell.
+
 ### Added
 
 - **Optional `Merged` work-item state (CIB-014, D-049)** — matching anvil-001's
@@ -29,6 +44,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (`bin/aps.ps1 release`, `lib/Release.psm1`): the same harness now runs
   every case under all three CLIs, including the files `close --apply` and
   `new` write (D-005).
+
+### Removed
+
+- **Legacy `/plan` and `/plan-status` command payloads (CIB-001).** Plan
+  status is owned by the `aps-planning` skill, which now answers "What is the
+  plan status?" and "What's next?" with the standard status report. The bash
+  and PowerShell v1 update paths and legacy `scaffold/init.sh` no longer
+  install `.claude/commands/`; `aps migrate` and `aps upgrade` still back up
+  and remove old copies.
 
 ## [0.9.0] - 2026-09-23
 

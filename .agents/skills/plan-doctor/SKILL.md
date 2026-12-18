@@ -38,7 +38,8 @@ Terminal compaction may also use `Merged`, `Released`, or `Shipped`; lint
 treats them like `Complete`/`Done` for required-field exemptions, and so
 does plan-doctor. These are accepted lifecycle states, not aliases (this
 catalogue records them in ADR-0013; `Merged` is the interim post-land
-state), so they are never rewritten either.
+state, and the APS CLI recognises it as an optional state that satisfies
+dependencies — D-049), so they are never rewritten either.
 
 Apply that table **before** evaluating W03, W04, W05, or W07. A plan that
 writes `Done` or `Proposed` throughout is conformant, not defective — never

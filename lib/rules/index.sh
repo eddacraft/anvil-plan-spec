@@ -13,7 +13,8 @@ check_e004_modules() {
   return 0
 }
 
-# W019: Link in ## Modules points to a non-existent file
+# W019: Link in ## Modules points to a non-existent file, or leaves the plan
+# root (ISS-002 — decided lexically, so the out-of-tree path is never probed)
 #
 # Warning (not error) because the scaffold seed index intentionally links a
 # placeholder module that the user creates later. `aps audit` reports the
@@ -31,7 +32,9 @@ check_w019_module_links() {
     # Strip anchor fragment
     target="${target%%#*}"
     [[ -z "$target" ]] && continue
-    if [[ ! -e "$dir/$target" ]]; then
+    if aps_link_escapes_root "$target"; then
+      add_result "$file" "warning" "W019" "Module link target outside plan root: $target" "$line_num"
+    elif [[ ! -e "$dir/$target" ]]; then
       add_result "$file" "warning" "W019" "Module link target not found: $target" "$line_num"
     fi
   done < <(awk '
@@ -66,6 +69,7 @@ check_w006_conductor_index() {
     [[ -z "$target" ]] && continue
     target="${target%%#*}"                 # strip anchor fragment
     [[ "$target" == *.aps.md ]] || continue
+    aps_link_escapes_root "$target" && continue   # outside root → W019 covers it
     path="$dir/$target"
     [[ -f "$path" ]] || continue           # missing file → W019 covers it
     t=$(get_module_type "$path")

@@ -63,7 +63,7 @@ is promoted back to the relevant module.
 
 ### CIB-001: Consolidate plan-status behaviour into APS planning
 
-- **Status:** Draft
+- **Status:** Complete: 2026-12-19
 - **Intent:** Preserve a simple, consistent plan-status query without shipping
   a separate duplicated `plan-status` skill or active command.
 - **Expected Outcome:** Asking “What is the plan status?” or “What’s next?”
@@ -82,6 +82,21 @@ is promoted back to the relevant module.
   `scaffold/agents/core/planner-core.md`, `cli/src/scaffold.rs`, scaffold tests
 - **Confidence:** high
 - **Dependencies:** none
+- **Results:** The `aps-planning` skill now owns plan status: its description
+  and Plan Status Query name "What is the plan status?" and "What's next?",
+  and the standard report (module counts, active, blocked, recently completed,
+  validation, suggested next) moved there from the retired `/plan-status`
+  command. The planner agent (core plus generated copies) defers to that
+  section instead of duplicating it. Both `scaffold/commands/plan.md` and
+  `plan-status.md` (and the unreferenced root `commands/` copy) are deleted:
+  D-015 folds `/plan` into the skill's Plan Creation mode too, and D-023
+  ships no commands. The Rust CLI already wrote none; the bash and PowerShell
+  v1 update paths and legacy `scaffold/init.sh` stop installing them (v1
+  update warns and points at `aps migrate`), while migrate, upgrade, and the
+  curl updaters keep backing up and removing old copies by filename. A
+  `test/run.sh` guard and a Rust test cover fresh init, update, v1 update,
+  and the skill's report contract; `cargo test`, `./test/run.sh`, the
+  cross-CLI parity suite, and `test/ps-parity.ps1` pass.
 
 ### CIB-002: Hand the public installers to the native TUI
 
@@ -371,7 +386,7 @@ is promoted back to the relevant module.
 
 ### CIB-009: Align the local Rust toolchain with CI
 
-- **Status:** Draft
+- **Status:** Complete: 2026-12-19
 - **Intent:** Make `cargo clippy` locally mean the same thing it means in CI, so
   a contributor cannot pass every gate and still turn the pipeline red.
 - **Expected Outcome:** A contributor running the documented pre-push checks
@@ -400,10 +415,18 @@ is promoted back to the relevant module.
   and someone must bump both). Tracking stable matches current CI behaviour and
   is the smaller change; pinning trades that for reproducibility. Either beats
   the status quo, where local and CI silently disagree.
+- **Results:** Decided for an exact pin (CIB D-009). `rust-toolchain.toml` pins
+  `1.100.1` (the stable CI was already resolving) with clippy and rustfmt;
+  every `dtolnay/rust-toolchain` step in `ci.yml` and `release.yml` now
+  installs that same version instead of floating `@stable`. rustup installs
+  the pin on first use in a checkout, so a contributor with a stale default
+  stable gets CI's lint set without remembering `rustup update`. A
+  `test/run.sh` guard fails if the toml and any workflow disagree or a
+  workflow reverts to `@stable`, and `CONTRIBUTING.md` documents the bump.
 
 ### CIB-010: Filter Windows key-release events in the setup picker
 
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-19
 - **Intent:** Make interactive `aps setup` navigation consume one action per
   physical keypress on Windows terminals.
 - **Expected Outcome:** The setup picker handles `KeyEventKind::Press` and
@@ -429,6 +452,11 @@ is promoted back to the relevant module.
   setup tests pass with the locked dependency graph. The required native
   Windows PowerShell/Warp smoke check remains outstanding, so this item stays
   In Progress.
+- **Results (closure, 2026-12-19):** Closed on the unit-test evidence above by
+  maintainer decision; the native Windows PowerShell/Warp smoke check was
+  **not** run. `cargo test --manifest-path cli/Cargo.toml setup` re-run on
+  2026-12-19 (pinned toolchain). Reopen via ISS-017 if a Windows user still
+  sees skipped options.
 
 ### CIB-011: Put install first and stop false "no Windows binary" failures
 
@@ -541,6 +569,31 @@ is promoted back to the relevant module.
   never demotes: on a `Complete` item it is a no-op warning. Lint was already
   three-way and needed no change; recorded as index D-049.
 
+### CIB-015: Confine index module links to the plan root
+
+- **Status:** Complete: 2026-12-19
+- **Intent:** Stop `## Modules` links that leave the plan tree from passing as
+  valid modules, and stop lint from probing arbitrary paths.
+- **Expected Outcome:** W019 reports `Module link target outside plan root`
+  for absolute targets and `..` climbs above the index directory, without
+  checking whether they exist; A004 reports `outside-root:` likewise. Rust,
+  bash, and PowerShell agree.
+- **Validation:** `cargo test --manifest-path cli/Cargo.toml link_escapes_root`;
+  `bash test/cli-parity.sh` (`link-root/plans` fixture)
+- **Identified in:** ISS-002
+- **Files:** `cli/src/lint.rs`, `cli/src/audit.rs`, `lib/rules/common.sh`,
+  `lib/rules/index.sh`, `lib/rules/Index.psm1`, `lib/audit.sh`,
+  `test/fixtures/link-root/`
+- **Confidence:** high
+- **Dependencies:** none
+- **Results:** One lexical helper per CLI (`link_escapes_root`,
+  `aps_link_escapes_root`, `Test-ApsLinkEscapesRoot`) accepts `/` and `\`
+  separators and treats a leading separator as absolute. ISS-002 proposed
+  `realpath`; lexical confinement was chosen instead because it never touches
+  the filesystem for an out-of-tree path (the disclosure concern) and behaves
+  identically on every platform. The bash helper splits with `read`, not word
+  splitting, so segments are never globbed.
+
 ### CIB-016: Read terminal header suffixes in orchestration
 
 - **Status:** Draft
@@ -567,21 +620,22 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 11/15 work items Complete
+- **Progress:** 15/16 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
-  CI evidence. CIB-001 remains Draft and isolated in its own worktree. CIB-005
+  CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
   parity) completed on 2026-09-12. CIB-007 (version surface on the fallback
   CLIs) completed on 2026-09-29. CIB-008 (release-rule hardening plus residual
   lint divergences) completed on 2026-09-29. CIB-009 (local Rust toolchain
-  drifting from CI's) remains Draft. CIB-010 records the Windows setup picker
-  consuming key-release events as duplicate navigation and is In Progress.
+  drifting from CI's) completed on 2026-12-19 with an exact toolchain pin. CIB-010 (Windows setup picker
+  consuming key-release events) completed on 2026-12-19 on unit-test evidence.
   CIB-011 (README install placement plus false "no Windows binary" installer
   failures) completed on 2026-09-18. CIB-012 (accessible eddacraft-tui 0.5.3
   adoption) completed on 2026-09-18. CIB-013 (anvil-style Left/Right setup step
   navigation) completed on 2026-09-18. CIB-014 (optional `Merged` work-item
   state, D-049) completed on 2026-12-19; its verification found CIB-016
-  (orchestration ignores terminal header suffixes), now Draft.
+  (orchestration ignores terminal header suffixes), now Draft. CIB-015 (index
+  module links confined to the plan root, ISS-002) completed on 2026-12-19.
 
 ## Decisions
 
@@ -614,6 +668,18 @@ is promoted back to the relevant module.
   match Rust/bash for mixed-case paths; collision warnings stay with their
   parent file in text and JSON. Full-text parity includes valid files and
   counts so discovery differences cannot hide behind identical warnings.
+- **D-008:** Plan-root link confinement — _decided 2026-12-19: lexical, not
+  `realpath`._ ISS-002 proposed canonicalising module links; CIB-015 instead
+  rejects absolute targets and `..` climbs above the index directory without
+  touching the filesystem, so an out-of-tree path is never probed and the
+  result is identical on every platform. A symlink inside the plan root that
+  points elsewhere is the repository owner's deliberate choice and still passes.
+- **D-009:** Rust toolchain — _decided 2026-12-19: pin an exact version._
+  Tracking `stable` lets a new release add lints that turn CI red unannounced,
+  and a `stable` toolchain file does not update an already-installed stale
+  stable. An exact pin in `rust-toolchain.toml`, mirrored in the workflows and
+  enforced by `test/run.sh`, makes local and CI clippy identical; the cost is a
+  deliberate bump of both together.
 
 ## Notes
 

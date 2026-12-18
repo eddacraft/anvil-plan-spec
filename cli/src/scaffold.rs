@@ -1183,6 +1183,37 @@ mod tests {
         assert_eq!(normalize_dir("docs/plans/", "plans"), "docs/plans");
     }
 
+    /// CIB-001 / D-015 / D-023: plan status is owned by the embedded
+    /// `aps-planning` skill (no `/plan-status` command is shipped), so the
+    /// skill must carry the natural-language triggers and the standard report,
+    /// and the planner agent must defer to it rather than duplicate it.
+    #[test]
+    fn embedded_planning_skill_owns_plan_status_report() {
+        let skill = SKILL_FILES
+            .iter()
+            .find(|(name, _)| *name == "SKILL.md")
+            .map(|(_, body)| *body)
+            .unwrap();
+        for needle in [
+            "What is the plan status?",
+            "What's next?",
+            "## APS Status",
+            "**Modules:**",
+            "### Active (Ready / In Progress)",
+            "### Blocked",
+            "### Recently Completed",
+            "### Validation",
+            "### Suggested Next",
+        ] {
+            assert!(
+                skill.contains(needle),
+                "aps-planning skill missing {needle:?}"
+            );
+        }
+        assert!(PLANNER_CORE.contains("Plan Status Query"));
+        assert!(!PLANNER_CORE.contains("## APS Status"));
+    }
+
     /// Agent Skills loaders (Codex `.agents/skills`, Claude, etc.) reject
     /// `SKILL.md` without YAML frontmatter (`---` / name / description).
     /// 0.7.0 briefly shipped the tutorial body without frontmatter; keep the

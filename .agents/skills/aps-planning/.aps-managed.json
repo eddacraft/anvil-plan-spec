@@ -3,9 +3,9 @@
   "kind": "skill",
   "name": "aps-planning",
   "cliVersion": "0.9.0",
-  "bundleDigest": "ca416e1994fc35fe81cf5c6aafaf804915743da7deccc7992baaac1899c78abb",
+  "bundleDigest": "b6c3f675a664201e0befb33661b2716f39b01e58092e6f9a839932dbdd95f3c2",
   "files": {
-    "SKILL.md": "838cbadccfeb9014dfc7797039ddf87a1b39cb9c08691d63a825085ea2c473f8",
+    "SKILL.md": "f0a93733ffab7b79c3ec1c0b87e44e359493a8076cf355ef699e7ce654f3b52d",
     "references/commit-pr-integration.md": "d5360779ed3d859dd5b20b8071fb984f2adcace63fd0afaf026b469e20295ef3",
     "references/reconciliation-report.md": "7d880a55ca6f339ee547a6dbebe19176eefbae21bad9ee076e8d2724ab0b4339"
   }

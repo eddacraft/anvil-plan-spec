@@ -8,7 +8,8 @@
 #   A001  overstated   Complete item whose Validation command fails
 #   A002  understated  Draft item whose Files already exist with content
 #   A003  stale        Ready item in a module with no recent Last reviewed
-#   A004  broken-link  Index module link pointing to a non-existent file
+#   A004  broken-link  Index module link pointing to a non-existent file, or
+#         outside-root an absolute/`..` target outside the plan root (ISS-002)
 #
 # Complete items without a runnable Validation command report PARTIAL —
 # they are not failures, but their completion cannot be machine-verified.
@@ -215,7 +216,9 @@ audit_index_links() {
     [[ "$target" =~ ^[A-Za-z][A-Za-z0-9+.-]*: ]] && continue
     target="${target%%#*}"
     [[ -n "$target" ]] || continue
-    if [[ ! -e "$dir/$target" ]]; then
+    if aps_link_escapes_root "$target"; then
+      audit_add_finding "A004" "index" "-" "outside-root: $target (line $line_num)"
+    elif [[ ! -e "$dir/$target" ]]; then
       audit_add_finding "A004" "index" "-" "broken-link: $target (line $line_num)"
     fi
   done < <(awk '
@@ -348,7 +351,8 @@ Checks:
   A001  Complete items whose Validation command fails (overstated)
   A002  Draft items whose Files already exist with content (understated)
   A003  Ready items in modules with no recent Last reviewed (stale)
-  A004  Index module links pointing to non-existent files (broken-link)
+  A004  Index module links pointing to non-existent files (broken-link) or
+        outside the plan root (outside-root)
 
 Arguments:
   module    Optional module ID or file name to scope the audit

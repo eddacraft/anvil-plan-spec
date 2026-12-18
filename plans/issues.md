@@ -38,12 +38,13 @@ three-way parity verified bash = Rust = PowerShell.
 
 ### ISS-002: Link checks follow paths outside the plan root
 
-| Field      | Value       |
-| ---------- | ----------- |
-| Status     | Open        |
-| Severity   | Low         |
-| Discovered | DOGFOOD-002 |
-| Module     | VAL         |
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-19) |
+| Severity   | Low                 |
+| Discovered | DOGFOOD-002         |
+| Module     | VAL                 |
+| Work Item  | CIB-015             |
 
 **Context:** W019 / A004 existence checks resolve `../`-style link targets
 without confining them to the plan root, so an out-of-tree file that exists
@@ -55,13 +56,22 @@ bash + PowerShell engines.
 **Impact:** Semantically invalid index links pass; minor information
 disclosure in shared CI logs.
 
+**Resolution (CIB-015):** Module links are confined to the directory holding
+the index in all three CLIs and in `aps audit` (Rust and bash). The check is
+lexical rather than `realpath`-based: an absolute target, or one whose `..`
+segments climb above the root (`/` or `\` separators), is reported as
+"outside plan root" without touching the filesystem, so out-of-tree paths are
+never probed and the result does not depend on symlinks or platform path
+rules. W006 skips such targets. Pinned by `test/fixtures/link-root/` in the
+cross-CLI parity corpus and a Rust unit test.
+
 ---
 
 ### ISS-003: Plan-status behaviour is split across deprecated and current surfaces
 
 | Field      | Value      |
 | ---------- | ---------- |
-| Status     | Open       |
+| Status     | Closed (2026-12-19) |
 | Severity   | Medium     |
 | Discovered | 2026-07-16 |
 | Module     | CIB        |
@@ -77,6 +87,12 @@ path still writes deprecated Claude command files.
 request differently, and duplicated instructions can drift.
 
 **Tracking:** [CIB-001](./modules/continuous-improvement-backlog.aps.md)
+
+**Resolution:** The `aps-planning` skill owns the natural-language status
+query and the standard report; the planner agent defers to it. The shipped
+`scaffold/commands/` payload is deleted and no init, setup, or update path in
+the Rust, bash, or PowerShell CLI installs `.claude/commands/`; migration still
+backs up and removes legacy copies.
 
 ---
 
@@ -287,13 +303,13 @@ identically across the three implementations.
 
 ### ISS-012: Completed-work archive was never rolled for v0.4.0–v0.8.1
 
-| Field      | Value      |
-| ---------- | ---------- |
-| Status     | Open       |
-| Severity   | Low        |
-| Discovered | 2026-09-12 |
-| Module     | REL        |
-| Work Item  | REL-005    |
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-19) |
+| Severity   | Low                 |
+| Discovered | 2026-09-12          |
+| Module     | REL                 |
+| Work Item  | REL-005             |
 
 **Context:** `plans/completed.aps.md` jumps from theme-compacted pre-v0.7.0
 tables to v0.7.0 and then to the v0.9.0 roll. The task tables for v0.4.0,
@@ -313,6 +329,16 @@ closeout sweep REL-005's `aps release close` is specified to perform from the
 prose release records, and the v0.5.0 record is already its acceptance target.
 Reconstructing attribution by hand risks fabricating it, so the false
 `Unreleased` label was corrected on review and the backfill left to the tool.
+
+**Resolution (2026-12-19):** Backfilled without waiting for the bash port.
+`aps release notes` could not drive it alone: it windows by date, two records
+carry no ship date or an inconsistent previous-release date, and same-day
+completions straddle cuts (the existing v0.7.0 section already claims items
+dated on the v0.6.0 ship day). Each release now has a table (and v0.2.0,
+v0.3.0 and v0.7.0 a `Backfilled (ISS-012)` subsection) whose rows come from
+the item IDs and ranges the release record itself names; the few items no
+record names are marked † and attributed by the first git tag containing the
+commit that marked them Complete. Nothing was attributed from dates alone.
 
 **Tracking:** [REL-005](./modules/release-planning.aps.md)
 
@@ -424,13 +450,13 @@ and tests pass across Rust, bash, and PowerShell on Linux.
 
 ### ISS-016: Local clippy silently disagrees with CI's
 
-| Field      | Value      |
-| ---------- | ---------- |
-| Status     | Open       |
-| Severity   | Medium     |
-| Discovered | 2026-09-12 |
-| Module     | CIB        |
-| Work Item  | CIB-009    |
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-19) |
+| Severity   | Medium              |
+| Discovered | 2026-09-12          |
+| Module     | CIB                 |
+| Work Item  | CIB-009             |
 
 **Context:** CI installs `dtolnay/rust-toolchain@stable` and the repo pins no
 toolchain, so CI ran clippy 0.1.98 while a contributor environment had 0.1.94.
@@ -448,19 +474,23 @@ no warning that the local lint set is a subset of CI's.
 plus a `CONTRIBUTING.md` note. Pinning an exact version is the alternative and
 needs CI pinned to match. Decision recorded in CIB-009.
 
+**Resolution (CIB-009):** `rust-toolchain.toml` pins an exact version and
+every CI/release workflow installs the same one; `test/run.sh` fails on any
+disagreement (CIB D-009).
+
 **Tracking:** [CIB-009](./modules/continuous-improvement-backlog.aps.md)
 
 ---
 
 ### ISS-017: Windows setup picker handles key-release events as navigation
 
-| Field      | Value      |
-| ---------- | ---------- |
-| Status     | Open       |
-| Severity   | Medium     |
-| Discovered | 2026-09-18 |
-| Module     | CIB        |
-| Work Item  | CIB-010    |
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-19) |
+| Severity   | Medium              |
+| Discovered | 2026-09-18          |
+| Module     | CIB                 |
+| Work Item  | CIB-010             |
 
 **Context:** A Windows user running PowerShell in Warp reported that arrow-key
 navigation in the interactive `aps setup` picker repeatedly skipped options.
@@ -480,6 +510,10 @@ boundary, and regression coverage proves that one Press/Repeat/Release sequence
 produces exactly one navigation action. The automated setup suite passes; the
 native Windows PowerShell/Warp smoke check is still required before closing the
 issue.
+
+**Resolution (CIB-010):** The setup picker filters to key presses, pinned by a
+Press/Repeat/Release regression test. Closed on that unit-test evidence by
+maintainer decision; the native Warp smoke check was not run.
 
 **Tracking:** [CIB-010](./modules/continuous-improvement-backlog.aps.md)
 
@@ -546,6 +580,64 @@ verifies `anvil --version`. The merge gate runs only when `ANVIL_LICENSE` is
 present and otherwise emits a visible notice instead of failing. The dead URL
 comes from anvil's own `anvil init` template; the upstream fix is tracked in
 `eddacraft/anvil-001`.
+
+### ISS-020: bash output rewrites backslashes in finding messages
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | CIB        |
+
+**Context:** `lib/output.sh` prints findings with `echo -e`, so escape
+sequences inside a message are interpreted. A W019/A004 target such as
+`\\server\x` prints as `\server\x` in bash but verbatim in Rust and
+PowerShell, and `..\x41.aps.md` would print as `..A.aps.md`. Found by the
+CIB-015 verifier; present on `main` before that change.
+
+**Impact:** Byte-for-byte parity silently fails for messages that contain
+backslashes; the current parity fixtures avoid escape sequences, so CI does
+not catch it.
+
+---
+
+### ISS-021: bash `aps migrate` exits 1 after a successful v1 migration
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | CIB        |
+
+**Context:** Found while verifying CIB-001: on a v1 layout with
+`.claude/commands/` present, bash `aps migrate <dir>` backs up and removes the
+legacy files as intended but exits 1. Reproduces on `main` before CIB-001.
+
+**Impact:** Scripts and CI that check the exit code treat a successful
+migration as a failure.
+
+---
+
+### ISS-022: Only Rust writes a managed marker for the plan-doctor skill
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | INSTALL    |
+
+**Context:** Found during CIB-001: a Rust `init --tools claude-code` writes
+`.aps-managed.json` for the `plan-doctor` skill, but the bash and PowerShell
+installers do not, although D-042 makes managed markers a three-CLI parity
+surface. Present on `main` before CIB-001.
+
+**Impact:** `aps update` cannot tell an APS-owned `plan-doctor` from a
+user-modified one on bash/PowerShell installs.
+
+---
 
 ### ISS-023: `aps release close` edge cases found while porting REL-005
 

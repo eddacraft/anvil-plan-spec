@@ -39,12 +39,6 @@ $script:SkillFiles = @(
     "scaffold/aps-planning/scripts/enforce-plan-update.ps1"
 )
 
-# Files to download for slash commands
-$script:CommandFiles = @(
-    "scaffold/commands/plan.md"
-    "scaffold/commands/plan-status.md"
-)
-
 # CLI files — PowerShell (bin/ and lib/)
 $script:CliFilesPowerShell = @(
     "bin/aps.ps1"
@@ -451,20 +445,6 @@ function Install-ApsSkill {
     foreach ($f in $script:SkillFiles) {
         $rel = $f -creplace '^scaffold/', ''
         Invoke-ApsDownload -Source $f -Destination (Join-Path $Target $rel)
-    }
-}
-
-function Install-ApsCommands {
-    <#
-    .SYNOPSIS
-        Download slash commands to .claude/commands/.
-    #>
-    param([string]$Target)
-    $commandsDir = Join-Path (Join-Path $Target ".claude") "commands"
-    New-Item -ItemType Directory -Path $commandsDir -Force | Out-Null
-    foreach ($f in $script:CommandFiles) {
-        $rel = $f -creplace '^scaffold/commands/', ''
-        Invoke-ApsDownload -Source $f -Destination (Join-Path $commandsDir $rel)
     }
 }
 
@@ -1052,7 +1032,7 @@ Examples:
 function Invoke-ApsUpdate {
     <#
     .SYNOPSIS
-        Full update workflow — updates APS templates, skill, CLI, and commands.
+        Full update workflow — updates APS templates, skill, and CLI.
     #>
     param([string[]]$Arguments)
     $target = "."
@@ -1107,9 +1087,14 @@ function Invoke-ApsUpdate {
     Install-ApsSkill -Target $target
     Write-ApsInfo "aps-planning/ (skill, reference, examples, hooks, scripts)"
 
-    # Commands
-    Install-ApsCommands -Target $target
-    Write-ApsInfo ".claude/commands/ (plan, plan-status)"
+    # Legacy Claude commands are no longer shipped (D-015/D-023, CIB-001):
+    # plan status lives in the aps-planning skill. Old copies are left for
+    # `aps migrate` to back up and remove.
+    $legacyCommands = Join-Path (Join-Path $target ".claude") "commands"
+    if ((Test-Path -LiteralPath (Join-Path $legacyCommands "plan.md") -PathType Leaf) -or
+        (Test-Path -LiteralPath (Join-Path $legacyCommands "plan-status.md") -PathType Leaf)) {
+        Write-ApsWarning ".claude/commands/plan*.md are deprecated — run 'aps migrate' to back up and remove them"
+    }
 
     # Hooks: prompt only if not already configured
     if (-not (Test-ApsHooksConfigured -Target $target)) {
@@ -1239,13 +1224,13 @@ function Update-ApsGlobal {
 
 function Show-ApsUpdateHelp {
     Write-Host @"
-aps update - Update APS templates, skill, CLI, and commands
+aps update - Update APS templates, skill, and CLI
 
 Usage:
   aps update [target-dir]
   aps update --global
 
-Updates the CLI, templates, rules, skill files, and commands without
+Updates the CLI, templates, rules, and skill files without
 touching your specs (index.aps.md, modules/*.aps.md, execution/*.actions.md).
 
 If hooks are not yet configured, prompts to install them.
@@ -1272,7 +1257,6 @@ Export-ModuleMember -Function @(
     'Invoke-ApsDownloadRoot'
     'Install-ApsPlans'
     'Install-ApsSkill'
-    'Install-ApsCommands'
     'Install-ApsCli'
     'Update-ApsGlobal'
     'Invoke-ApsInit'
