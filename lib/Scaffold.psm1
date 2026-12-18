@@ -51,6 +51,7 @@ $script:CliFilesPowerShell = @(
     "lib/Output.psm1"
     "lib/Lint.psm1"
     "lib/Scaffold.psm1"
+    "lib/Release.psm1"
     "lib/rules/Common.psm1"
     "lib/rules/Module.psm1"
     "lib/rules/Index.psm1"

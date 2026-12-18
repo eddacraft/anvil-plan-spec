@@ -7,6 +7,7 @@
     aps.ps1 update [dir]      Update templates, skill, and commands
     aps.ps1 lint [file|dir]   Validate APS documents (default: plans/)
     aps.ps1 lint --json       Output as JSON
+    aps.ps1 release <cmd>     Release records: new, status, notes, close
     aps.ps1 --version         Print the CLI version
     aps.ps1 --help            Show this help
 
@@ -16,6 +17,8 @@
     .\bin\aps.ps1 lint
     .\bin\aps.ps1 lint plans\index.aps.md
     .\bin\aps.ps1 lint . --json
+    .\bin\aps.ps1 release status
+    .\bin\aps.ps1 release close 0.5.0
 #>
 
 # Parse argv like a CLI. A `param()` block binds `-V` to -Verbose and, under
@@ -44,6 +47,8 @@ Import-Module (Join-Path $RulesDir "Design.psm1") -Force -Global
 Import-Module (Join-Path $RulesDir "Release.psm1") -Force -Global
 Import-Module (Join-Path $LibDir "Lint.psm1") -Force -Global
 Import-Module (Join-Path $LibDir "Scaffold.psm1") -Force -Global
+# lib/Release.psm1 (aps release) is imported on demand in the dispatch below:
+# it shares the module name "Release" with lib/rules/Release.psm1 (lint rules).
 
 function Show-Help {
     Write-Host @"
@@ -54,6 +59,7 @@ Usage:
   aps.ps1 update [dir]      Update templates, skill, and commands
   aps.ps1 lint [file|dir]   Validate APS documents
   aps.ps1 lint --json       Output results as JSON
+  aps.ps1 release <cmd>     Release records: new, status, notes, close (dry run by default)
   aps.ps1 --version         Print the CLI version
   aps.ps1 --help            Show this help
 
@@ -71,6 +77,8 @@ Examples:
   .\bin\aps.ps1 lint                       # Lint plans\ directory
   .\bin\aps.ps1 lint plans\index.aps.md    # Lint specific file
   .\bin\aps.ps1 lint . --json              # Lint current dir, JSON output
+  .\bin\aps.ps1 release status             # Completion summary for the newest release record
+  .\bin\aps.ps1 release close 0.5.0        # Preview the post-release status closeout
 "@
 }
 
@@ -145,6 +153,10 @@ switch ($Command) {
     }
     "lint" {
         Invoke-LintCommand -LintArgs $Arguments
+    }
+    "release" {
+        Import-Module (Join-Path $LibDir "Release.psm1") -Force -Global
+        exit (Invoke-ApsRelease -Arguments $Arguments)
     }
     "--version" {
         Write-Output "aps $(Get-ApsCliVersion)"
