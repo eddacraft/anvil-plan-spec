@@ -154,12 +154,12 @@ attributed by the first tag containing the commit that marked them Complete._
 
 | Task     | Module    | Description                                                       | Status               |
 | -------- | --------- | ----------------------------------------------------------------- | -------------------- |
-| MONO-001 | monorepo  | Define the nested plan convention                                 | Complete             |
-| MONO-002 | monorepo  | Lint traversal of nested plans                                    | Complete             |
-| MONO-003 | monorepo  | Orchestration across nested plans                                 | Complete             |
-| MONO-004 | monorepo  | Root roll-up view                                                 | Complete             |
-| MONO-005 | monorepo  | Scaffold support for nested layouts                               | Complete             |
-| MONO-006 | monorepo  | Documentation and worked example                                  | Complete             |
+| MONO-001 | monorepo  | Define the nested plan convention                                 | Complete: 2026-06-27 |
+| MONO-002 | monorepo  | Lint traversal of nested plans                                    | Complete: 2026-06-30 |
+| MONO-003 | monorepo  | Orchestration across nested plans                                 | Complete: 2026-07-01 |
+| MONO-004 | monorepo  | Root roll-up view                                                 | Complete: 2026-07-01 |
+| MONO-005 | monorepo  | Scaffold support for nested layouts                               | Complete: 2026-07-01 |
+| MONO-006 | monorepo  | Documentation and worked example                                  | Complete: 2026-07-01 |
 | MONO-007 | monorepo  | Rust CLI parity for nested-plan lint                              | Complete: 2026-07-13 |
 | MONO-008 | monorepo  | Child-scope module status across trees                            | Complete: 2026-07-10 |
 | COND-007 | conductor | Backport W002 and W006 to the bash + PowerShell linters           | Complete             |
@@ -273,9 +273,9 @@ criteria, and risks._
 
 ### Backfilled (ISS-012)
 
-_Backfilled 2026-12-19 (ISS-012). Rows come from the release record's
-`## What Ships`; rows marked † are not named by any release record and are
-attributed by the first tag containing the commit that marked them Complete._
+_Backfilled 2026-12-19 (ISS-012). No release record names these items (†),
+so each is attributed by the first tag containing the commit that marked it
+Complete._
 
 | Task          | Module  | Description                                   | Status               |
 | ------------- | ------- | --------------------------------------------- | -------------------- |
@@ -315,9 +315,9 @@ release that turned the idea into a usable convention._
 
 ### Backfilled (ISS-012)
 
-_Backfilled 2026-12-19 (ISS-012). Rows come from the release record's
-`## What Ships`; rows marked † are not named by any release record and are
-attributed by the first tag containing the commit that marked them Complete._
+_Backfilled 2026-12-19 (ISS-012). No release record names these items (†),
+so each is attributed by the first tag containing the commit that marked it
+Complete._
 
 | Task          | Module  | Description                        | Status               |
 | ------------- | ------- | ---------------------------------- | -------------------- |

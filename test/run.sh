@@ -646,11 +646,14 @@ echo -n "Test: Rust toolchain pin agrees across rust-toolchain.toml and workflow
 PIN=$(sed -nE 's/^channel = "([^"]+)"/\1/p' "$PROJECT_ROOT/rust-toolchain.toml")
 [[ "$PIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "rust-toolchain.toml must pin an exact version (got: ${PIN:-none})"
 for wf in "$PROJECT_ROOT/.github/workflows/ci.yml" "$PROJECT_ROOT/.github/workflows/release.yml"; do
-  ! grep -q 'rust-toolchain@stable' "$wf" || fail "$(basename "$wf") installs floating stable instead of the pin"
-  while IFS= read -r got; do
-    [[ "$got" == "$PIN" ]] || fail "$(basename "$wf") toolchain $got != rust-toolchain.toml $PIN"
-  done < <(sed -nE 's/^[[:space:]]+toolchain: "([^"]+)".*/\1/p' "$wf")
-  grep -q "toolchain: \"$PIN\"" "$wf" || fail "$(basename "$wf") has no pinned toolchain input"
+  # Every toolchain step must use @master with an explicit toolchain input, and
+  # every toolchain input (quoted or not) must equal the pin.
+  steps=$(grep -cE 'uses: dtolnay/rust-toolchain@' "$wf" || true)
+  master=$(grep -cE 'uses: dtolnay/rust-toolchain@master[[:space:]]*$' "$wf" || true)
+  pinned=$(grep -cE "^[[:space:]]+toolchain: \"?$PIN\"?([[:space:]]|$)" "$wf" || true)
+  inputs=$(grep -cE '^[[:space:]]+toolchain:' "$wf" || true)
+  [[ "$steps" -gt 0 && "$steps" == "$master" ]] || fail "$(basename "$wf"): $master of $steps toolchain steps use @master"
+  [[ "$inputs" == "$steps" && "$pinned" == "$steps" ]] || fail "$(basename "$wf"): $pinned of $steps toolchain steps pin $PIN ($inputs inputs)"
 done
 pass
 

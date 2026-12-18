@@ -287,13 +287,13 @@ identically across the three implementations.
 
 ### ISS-012: Completed-work archive was never rolled for v0.4.0–v0.8.1
 
-| Field      | Value      |
-| ---------- | ---------- |
+| Field      | Value               |
+| ---------- | ------------------- |
 | Status     | Closed (2026-12-19) |
-| Severity   | Low        |
-| Discovered | 2026-09-12 |
-| Module     | REL        |
-| Work Item  | REL-005    |
+| Severity   | Low                 |
+| Discovered | 2026-09-12          |
+| Module     | REL                 |
+| Work Item  | REL-005             |
 
 **Context:** `plans/completed.aps.md` jumps from theme-compacted pre-v0.7.0
 tables to v0.7.0 and then to the v0.9.0 roll. The task tables for v0.4.0,
@@ -434,13 +434,13 @@ and tests pass across Rust, bash, and PowerShell on Linux.
 
 ### ISS-016: Local clippy silently disagrees with CI's
 
-| Field      | Value      |
-| ---------- | ---------- |
+| Field      | Value               |
+| ---------- | ------------------- |
 | Status     | Closed (2026-12-19) |
-| Severity   | Medium     |
-| Discovered | 2026-09-12 |
-| Module     | CIB        |
-| Work Item  | CIB-009    |
+| Severity   | Medium              |
+| Discovered | 2026-09-12          |
+| Module     | CIB                 |
+| Work Item  | CIB-009             |
 
 **Context:** CI installs `dtolnay/rust-toolchain@stable` and the repo pins no
 toolchain, so CI ran clippy 0.1.98 while a contributor environment had 0.1.94.
