@@ -26,7 +26,7 @@ echo "─────────────────────"
 # Check if plans/ exists
 if [ ! -d "$PLANS_DIR" ]; then
   echo -e "${YELLOW}No plans/ directory found.${NC}"
-  echo "Run /plan to start APS planning, or create plans/ manually."
+  echo "Ask your agent to start APS planning (the aps-planning skill), or create plans/ manually."
   exit 0
 fi
 

@@ -14,7 +14,7 @@ Write-Host ("$([char]0x2500)" * 21)
 # Check if plans/ exists
 if (-not (Test-Path $PlansDir -PathType Container)) {
     Write-Host "No plans/ directory found." -ForegroundColor Yellow
-    Write-Host "Run /plan to start APS planning, or create plans/ manually."
+    Write-Host "Ask your agent to start APS planning (the aps-planning skill), or create plans/ manually."
     exit 0
 }
 

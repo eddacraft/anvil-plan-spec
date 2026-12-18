@@ -49,10 +49,12 @@ Index (what are we building?)
 | `scripts/init-session.ps1` | PowerShell version of init-session |
 | `scripts/check-complete.ps1` | PowerShell version of check-complete |
 
-| Command | Purpose |
-|---------|---------|
-| `/plan` | Start or continue APS planning |
-| `/plan-status` | Review current planning state |
+Ask in plain language — the skill activates on planning requests:
+
+| Ask | Purpose |
+|-----|---------|
+| "Plan this feature" | Start or continue APS planning |
+| "What is the plan status?" / "What's next?" | Review current planning state |
 
 ## Quick Start
 
@@ -60,12 +62,7 @@ Index (what are we building?)
 
 Copy `aps-planning/` into your project or install as a Claude Code plugin.
 
-### 2. Add slash commands
-
-Copy `commands/plan.md` and `commands/plan-status.md` into your project's
-`.claude/commands/` directory, or keep them at `commands/` in the repo root.
-
-### 3. Configure hooks (optional but recommended)
+### 2. Configure hooks (optional but recommended)
 
 Run the install script:
 
@@ -93,10 +90,11 @@ existing settings. See `hooks.md` for what each hook does.
 > the *installer* and *manual diagnostics* — running `init-session.ps1` or
 > `check-complete.ps1` directly to verify your planning state.
 
-### 4. Use it
+### 3. Use it
 
-Type `/plan` in Claude Code to start planning, or `/plan-status` to check
-current state. The skill will guide you through creating the right APS
+Ask your agent to plan the work, or ask "What is the plan status?" to check
+current state. APS no longer ships `/plan` or `/plan-status` slash commands
+(CIB-001); `aps migrate` backs up and removes old copies. The skill will guide you through creating the right APS
 artefacts for your project.
 
 ## How It Reinforces Planning
@@ -109,7 +107,7 @@ artefacts for your project.
 | **PostToolUse hook** | Nudges agent to update specs after changes |
 | **Stop hook** | Blocks session end if work items are still in progress |
 | **SessionStart hook** | Shows planning status so agent has immediate context |
-| **Slash commands** | Easy invocation — `/plan` to start, `/plan-status` to check |
+| **Natural-language triggers** | "Plan this" to start, "What is the plan status?" to check |
 
 ## Key Principles
 

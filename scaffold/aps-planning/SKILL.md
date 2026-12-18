@@ -1,9 +1,10 @@
 ---
 name: aps-planning
 description: >-
-  APS awareness, truth validation, and reconciliation. Loads plan context,
-  validates selected work against current project truth before implementation,
-  and reconciles plan state at task boundaries.
+  APS awareness, truth validation, reconciliation, and plan status. Loads plan
+  context, validates selected work against current project truth before
+  implementation, reconciles plan state at task boundaries, and answers "What
+  is the plan status?" or "What's next?" with the standard APS status report.
 ---
 
 # APS Planning Skill
@@ -231,11 +232,41 @@ ADR, dependency, or new-work changes still require a user checkpoint.
 
 ## Plan Status Query
 
-When the user asks for plan status ("what's the plan?", "plan status", "what's next?", "show plan"):
+This skill is the canonical plan-status surface: there is no separate
+`plan-status` skill or `/plan-status` command. Use this mode when the user
+asks "What is the plan status?", "What's next?", "plan status", "show plan", or
+similar:
 
-1. Run reconciliation inline (see above)
-2. Produce the full APS status report
-3. Ask if they want to apply proposed changes
+1. Read the index, all modules (completed ones count towards totals and recent
+   completions), and any action plans in `plans/execution/`.
+2. Run `aps lint` and `aps next` when the CLI is available.
+3. Run reconciliation inline (see above).
+4. Produce the standard report below, folding in proposed reconciliation
+   changes.
+5. Ask whether to apply proposed changes, start a Ready item, add work items,
+   or draft an action plan.
+
+```markdown
+## APS Status
+
+**Plan:** [title from index]
+**Modules:** N total (N complete, N in progress, N ready, N draft, N blocked)
+
+### Active (Ready / In Progress)
+- ITEM-001: [title] — [status]
+
+### Blocked
+- ITEM-002: [title] — Blocked: [reason or unmet dependency]
+
+### Recently Completed
+- ITEM-000: [title] — Complete: [date]
+
+### Validation
+- [N errors, N warnings from aps lint, or "not run: CLI unavailable"]
+
+### Suggested Next
+- ITEM-003: [title] — [why: Ready, dependencies met, priority]
+```
 
 When the installed CLI is current for the project, prefer its read-only
 surfaces over reimplementing them:

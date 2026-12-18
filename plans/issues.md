@@ -71,7 +71,7 @@ cross-CLI parity corpus and a Rust unit test.
 
 | Field      | Value      |
 | ---------- | ---------- |
-| Status     | Open       |
+| Status     | Closed (2026-12-19) |
 | Severity   | Medium     |
 | Discovered | 2026-07-16 |
 | Module     | CIB        |
@@ -87,6 +87,12 @@ path still writes deprecated Claude command files.
 request differently, and duplicated instructions can drift.
 
 **Tracking:** [CIB-001](./modules/continuous-improvement-backlog.aps.md)
+
+**Resolution:** The `aps-planning` skill owns the natural-language status
+query and the standard report; the planner agent defers to it. The shipped
+`scaffold/commands/` payload is deleted and no init, setup, or update path in
+the Rust, bash, or PowerShell CLI installs `.claude/commands/`; migration still
+backs up and removes legacy copies.
 
 ---
 
@@ -593,6 +599,43 @@ CIB-015 verifier; present on `main` before that change.
 **Impact:** Byte-for-byte parity silently fails for messages that contain
 backslashes; the current parity fixtures avoid escape sequences, so CI does
 not catch it.
+
+---
+
+### ISS-021: bash `aps migrate` exits 1 after a successful v1 migration
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | CIB        |
+
+**Context:** Found while verifying CIB-001: on a v1 layout with
+`.claude/commands/` present, bash `aps migrate <dir>` backs up and removes the
+legacy files as intended but exits 1. Reproduces on `main` before CIB-001.
+
+**Impact:** Scripts and CI that check the exit code treat a successful
+migration as a failure.
+
+---
+
+### ISS-022: Only Rust writes a managed marker for the plan-doctor skill
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | INSTALL    |
+
+**Context:** Found during CIB-001: a Rust `init --tools claude-code` writes
+`.aps-managed.json` for the `plan-doctor` skill, but the bash and PowerShell
+installers do not, although D-042 makes managed markers a three-CLI parity
+surface. Present on `main` before CIB-001.
+
+**Impact:** `aps update` cannot tell an APS-owned `plan-doctor` from a
+user-modified one on bash/PowerShell installs.
 
 ---
 

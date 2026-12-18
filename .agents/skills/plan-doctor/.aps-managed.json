@@ -3,8 +3,8 @@
   "kind": "skill",
   "name": "plan-doctor",
   "cliVersion": "0.9.0",
-  "bundleDigest": "16802cd2e366a7fa57a75426f0236420295df9e4504a15953064db169d0332d6",
+  "bundleDigest": "b591fc27a8d0dedcba1dde61bf44682867f4a74e3858649bc1fbfe5f364b3480",
   "files": {
-    "SKILL.md": "ae69481d84c62a498c4d88d0a578f30de40bfa0bd4f9ab91e355eb0908442cf5"
+    "SKILL.md": "fd83c5e2fdd0bc1f64b92ddea5092ed4ba8a1b95836879c97d66b4f3017513eb"
   }
 }
