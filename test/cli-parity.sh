@@ -214,6 +214,9 @@ echo ""
 # resulting module file at every step. (No PowerShell surface, matching the
 # next/rollup precedent.)
 MERGED_TMP="$(mktemp -d)"
+# Each step cd's into its copy, so pin a relative APS_RUST_BIN (as CI passes)
+# to an absolute path first.
+MERGED_RUST="$(cd "$(dirname "$RUST_APS")" && pwd)/$(basename "$RUST_APS")"
 cp -R "$SCRIPT_DIR/fixtures/merged" "$MERGED_TMP/bash"
 cp -R "$SCRIPT_DIR/fixtures/merged" "$MERGED_TMP/rust"
 merged_steps=(
@@ -231,7 +234,7 @@ merged_steps=(
 for step in "${merged_steps[@]}"; do
   read -r -a step_args <<<"$step"
   b=$(cd "$MERGED_TMP/bash" && "$BASH_APS" "${step_args[@]}" --plans plans 2>&1); brc=$?
-  r=$(cd "$MERGED_TMP/rust" && "$RUST_APS" "${step_args[@]}" --plans plans 2>&1); rrc=$?
+  r=$(cd "$MERGED_TMP/rust" && "$MERGED_RUST" "${step_args[@]}" --plans plans 2>&1); rrc=$?
   bf=$(cat "$MERGED_TMP/bash/plans/modules/merged.aps.md")
   rf=$(cat "$MERGED_TMP/rust/plans/modules/merged.aps.md")
   # Context packages land under each copy's own .aps/; the paths differ only
