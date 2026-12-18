@@ -641,6 +641,19 @@ for kw in 'crates.io' 'Scoop' 'binstall'; do
 done
 pass
 
+# Test 39a: one pinned Rust toolchain for local, CI, and release builds (CIB-009 / ISS-016)
+echo -n "Test: Rust toolchain pin agrees across rust-toolchain.toml and workflows... "
+PIN=$(sed -nE 's/^channel = "([^"]+)"/\1/p' "$PROJECT_ROOT/rust-toolchain.toml")
+[[ "$PIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "rust-toolchain.toml must pin an exact version (got: ${PIN:-none})"
+for wf in "$PROJECT_ROOT/.github/workflows/ci.yml" "$PROJECT_ROOT/.github/workflows/release.yml"; do
+  ! grep -q 'rust-toolchain@stable' "$wf" || fail "$(basename "$wf") installs floating stable instead of the pin"
+  while IFS= read -r got; do
+    [[ "$got" == "$PIN" ]] || fail "$(basename "$wf") toolchain $got != rust-toolchain.toml $PIN"
+  done < <(sed -nE 's/^[[:space:]]+toolchain: "([^"]+)".*/\1/p' "$wf")
+  grep -q "toolchain: \"$PIN\"" "$wf" || fail "$(basename "$wf") has no pinned toolchain input"
+done
+pass
+
 # Test 39b: aps update --global never overwrites a native binary with the bash CLI (CLI-003)
 echo -n "Test: update --global preserves a native binary... "
 $APS update --help 2>&1 | grep -q -- '--global' || fail "bash aps update --help missing --global"

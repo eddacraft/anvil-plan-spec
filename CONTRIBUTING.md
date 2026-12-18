@@ -78,10 +78,6 @@ Current public-only contribution candidates:
   record whether one arrow press moves one option and holding/releasing keys
   causes no duplicate navigation. Include commit, Windows, Warp, and PowerShell
   versions. Unit tests alone do not close this manual gate.
-- **CIB-009 toolchain decision evidence:** reproduce local-versus-CI toolchain
-  drift and propose either an explicit stable-update preflight or a shared
-  exact pin. A `stable` toolchain file alone does not update an already-installed
-  stale stable toolchain. Implementation waits for the maintainer decision.
 
 These slices need only this public checkout and public dependencies; no private
 consumer repository, publishing token, or production service is required.
@@ -168,8 +164,14 @@ release::tests` as the focused check. For CIB-010, use `cargo test
 With PowerShell installed, also run `pwsh -NoProfile -File test/ps-parity.ps1`.
 The parity harness skips its PowerShell leg when `pwsh` is absent; the shell
 suite skips MCP tests without MCP dependencies. Report skips explicitly, not
-as full coverage. Compare `rustc --version` and `cargo clippy --version` with
-CI before diagnosing a lint disagreement.
+as full coverage.
+
+The Rust toolchain is pinned in `rust-toolchain.toml`, and CI and release
+builds install the same version, so local `cargo clippy` reports exactly CI's
+lint set. rustup installs the pinned toolchain on first use in this checkout.
+To move to a newer Rust, change the `channel` there and every `toolchain:`
+input in `.github/workflows/ci.yml` and `release.yml` together; `test/run.sh`
+fails if they disagree.
 
 ## Scope Guardrails
 

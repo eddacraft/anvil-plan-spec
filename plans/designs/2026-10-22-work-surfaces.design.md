@@ -87,7 +87,9 @@ built or a nominally winning score.
   The work-surface module consumes their eventual projections and does not
   implement substitute locks or authoritative progress stores.
 
-## Proposed Architecture
+## Design
+
+*Proposed architecture — not ratified until SURF-000.*
 
 | Plane | Owns | Does not own |
 | ----- | ---- | ------------ |

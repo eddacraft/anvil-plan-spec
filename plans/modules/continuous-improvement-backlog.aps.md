@@ -4,7 +4,7 @@
 | --- | --------- | ------ | -------- | ----------- |
 | CIB | Conductor | @aneki | medium   | In Progress |
 
-**Last reviewed:** 2026-09-29
+**Last reviewed:** 2026-12-19
 
 ## Purpose
 
@@ -371,7 +371,7 @@ is promoted back to the relevant module.
 
 ### CIB-009: Align the local Rust toolchain with CI
 
-- **Status:** Draft
+- **Status:** Complete: 2026-12-19
 - **Intent:** Make `cargo clippy` locally mean the same thing it means in CI, so
   a contributor cannot pass every gate and still turn the pipeline red.
 - **Expected Outcome:** A contributor running the documented pre-push checks
@@ -400,6 +400,14 @@ is promoted back to the relevant module.
   and someone must bump both). Tracking stable matches current CI behaviour and
   is the smaller change; pinning trades that for reproducibility. Either beats
   the status quo, where local and CI silently disagree.
+- **Results:** Decided for an exact pin (CIB D-009). `rust-toolchain.toml` pins
+  `1.100.1` (the stable CI was already resolving) with clippy and rustfmt;
+  every `dtolnay/rust-toolchain` step in `ci.yml` and `release.yml` now
+  installs that same version instead of floating `@stable`. rustup installs
+  the pin on first use in a checkout, so a contributor with a stale default
+  stable gets CI's lint set without remembering `rustup update`. A
+  `test/run.sh` guard fails if the toml and any workflow disagree or a
+  workflow reverts to `@stable`, and `CONTRIBUTING.md` documents the bump.
 
 ### CIB-010: Filter Windows key-release events in the setup picker
 
@@ -514,14 +522,14 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 10/13 work items Complete
+- **Progress:** 11/13 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 remains Draft and isolated in its own worktree. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
   parity) completed on 2026-09-12. CIB-007 (version surface on the fallback
   CLIs) completed on 2026-09-29. CIB-008 (release-rule hardening plus residual
   lint divergences) completed on 2026-09-29. CIB-009 (local Rust toolchain
-  drifting from CI's) remains Draft. CIB-010 records the Windows setup picker
+  drifting from CI's) completed on 2026-12-19 with an exact toolchain pin. CIB-010 records the Windows setup picker
   consuming key-release events as duplicate navigation and is In Progress.
   CIB-011 (README install placement plus false "no Windows binary" installer
   failures) completed on 2026-09-18. CIB-012 (accessible eddacraft-tui 0.5.3
@@ -559,6 +567,12 @@ is promoted back to the relevant module.
   match Rust/bash for mixed-case paths; collision warnings stay with their
   parent file in text and JSON. Full-text parity includes valid files and
   counts so discovery differences cannot hide behind identical warnings.
+- **D-009:** Rust toolchain — _decided 2026-12-19: pin an exact version._
+  Tracking `stable` lets a new release add lints that turn CI red unannounced,
+  and a `stable` toolchain file does not update an already-installed stale
+  stable. An exact pin in `rust-toolchain.toml`, mirrored in the workflows and
+  enforced by `test/run.sh`, makes local and CI clippy identical; the cost is a
+  deliberate bump of both together.
 
 ## Notes
 

@@ -289,7 +289,7 @@ identically across the three implementations.
 
 | Field      | Value      |
 | ---------- | ---------- |
-| Status     | Open       |
+| Status     | Closed (2026-12-19) |
 | Severity   | Low        |
 | Discovered | 2026-09-12 |
 | Module     | REL        |
@@ -313,6 +313,16 @@ closeout sweep REL-005's `aps release close` is specified to perform from the
 prose release records, and the v0.5.0 record is already its acceptance target.
 Reconstructing attribution by hand risks fabricating it, so the false
 `Unreleased` label was corrected on review and the backfill left to the tool.
+
+**Resolution (2026-12-19):** Backfilled without waiting for the bash port.
+`aps release notes` could not drive it alone: it windows by date, two records
+carry no ship date or an inconsistent previous-release date, and same-day
+completions straddle cuts (the existing v0.7.0 section already claims items
+dated on the v0.6.0 ship day). Each release now has a table (and v0.2.0,
+v0.3.0 and v0.7.0 a `Backfilled (ISS-012)` subsection) whose rows come from
+the item IDs and ranges the release record itself names; the few items no
+record names are marked † and attributed by the first git tag containing the
+commit that marked them Complete. Nothing was attributed from dates alone.
 
 **Tracking:** [REL-005](./modules/release-planning.aps.md)
 
@@ -426,7 +436,7 @@ and tests pass across Rust, bash, and PowerShell on Linux.
 
 | Field      | Value      |
 | ---------- | ---------- |
-| Status     | Open       |
+| Status     | Closed (2026-12-19) |
 | Severity   | Medium     |
 | Discovered | 2026-09-12 |
 | Module     | CIB        |
@@ -447,6 +457,10 @@ no warning that the local lint set is a subset of CI's.
 `channel = "stable"`, so rustup resolves the same current stable CI uses,
 plus a `CONTRIBUTING.md` note. Pinning an exact version is the alternative and
 needs CI pinned to match. Decision recorded in CIB-009.
+
+**Resolution (CIB-009):** `rust-toolchain.toml` pins an exact version and
+every CI/release workflow installs the same one; `test/run.sh` fails on any
+disagreement (CIB D-009).
 
 **Tracking:** [CIB-009](./modules/continuous-improvement-backlog.aps.md)
 
