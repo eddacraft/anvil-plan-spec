@@ -574,6 +574,34 @@ by Rust and bash (so not parity gaps):
 
 ---
 
+### ISS-024: `aps release` follow-ups from the PowerShell-port verification
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | REL        |
+| Work Item  | REL-005    |
+
+**Context:** Advisories from verifying the PowerShell phase of REL-005:
+
+1. Inside an interactive PowerShell session, `.\bin\aps.ps1 release notes
+   0.5.0 > notes.md` writes an empty file and `$x = & aps.ps1 release status`
+   captures nothing, because output goes straight to the process stdout
+   (`[Console]::OpenStandardOutput()`). Process-level redirection through
+   `pwsh -File` works. `lint --json` uses the same pattern.
+2. bash strips a lone trailing CR on a CRLF file with no final newline; Rust
+   and PowerShell keep it inside the status and the evidence line.
+3. The release parity corpus has no federated `## Child Plans` fixture and no
+   `.aps/config.yml` `plans_dir` case run from a subdirectory; both agree
+   today only by ad-hoc checks. Windows PowerShell 5.1 is not exercised in CI.
+
+**Impact:** (1) hurts the PowerShell-heavy adopting team's most likely use of
+`notes`; (2) is a pathological input; (3) is a coverage gap.
+
+---
+
 ## Questions
 
 ### Q-001: Which shared claim transport should team mode use?

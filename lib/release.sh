@@ -1937,7 +1937,24 @@ cmd_release() {
   local plan_root="" have_plans=false strict=false apply=false dry_run=false force=false
   local tag="" has_tag=false date="" has_date=false
   local -a positional=()
+  local rel_seen_flags=" " flag
   while [[ $# -gt 0 ]]; do
+    # clap rejects any repeated flag (exit 2, nothing written); match it.
+    flag="${1%%=*}"
+    case "$flag" in
+      --plans|--tag|--date|--apply|--dry-run|--force|--strict)
+        if [[ "$rel_seen_flags" == *" $flag "* ]]; then
+          case "$flag" in
+            --plans) rel_error "the argument '--plans <DIR>' cannot be used multiple times" ;;
+            --tag) rel_error "the argument '--tag <SHA>' cannot be used multiple times" ;;
+            --date) rel_error "the argument '--date <YYYY-MM-DD>' cannot be used multiple times" ;;
+            *) rel_error "the argument '$flag' cannot be used multiple times" ;;
+          esac
+          return 2
+        fi
+        rel_seen_flags+="$flag "
+        ;;
+    esac
     case "$1" in
       --plans|--tag|--date)
         if [[ $# -lt 2 ]]; then

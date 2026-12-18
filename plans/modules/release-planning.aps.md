@@ -272,8 +272,12 @@ The pattern is generic enough to extract.
   resolved against `/`, so `close` warned spuriously and skipped the index
   status. Verification also found that an explicit `--date 2026-02-30` was
   accepted and stamped as evidence; both CLIs now reject a day that does not
-  exist. Known non-parity, outside the tested surface: `--help` text and
-  clap's argument-error wording differ from bash's (same exit codes, 0 and 2).
+  exist. Known non-parity, accepted: `--help` text and the usage text clap
+  prints after an argument error differ from bash and PowerShell; the error
+  line itself, the exit code (0 or 2), and the untouched files agree. The
+  PowerShell-phase verification found that a repeated flag (`--date` twice)
+  made bash and PowerShell write files where Rust exits 2; all three now
+  reject any repeated flag, pinned by six parity cases.
   Rust-phase defects found by verification and logged rather than fixed here:
   ISS-023.
 - **Results (PowerShell phase, 2026-12-19):** the maintainer decided all

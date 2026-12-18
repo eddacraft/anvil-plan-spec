@@ -147,6 +147,14 @@ check() {
   if [[ $HAVE_PWSH == true ]]; then
     (cd "$d/ps/${CHECK_CWD:-.}" && "$PWSH" -NoProfile -File "$PS_APS" "$@" > "$d/ps.out" 2> "$d/ps.err"; echo "$?" > "$d/ps.code")
   fi
+  # CHECK_ERR_FIRST=1: compare only the first stderr line. clap follows its
+  # error with usage text the fallback CLIs do not reproduce (a recorded gap);
+  # the error line, exit code and untouched files must still agree.
+  if [[ "${CHECK_ERR_FIRST:-}" == 1 ]]; then
+    for side in "${SIDES[@]}"; do
+      head -n 1 "$d/$side.err" > "$d/$side.err1" && mv "$d/$side.err1" "$d/$side.err"
+    done
+  fi
   for side in "${SIDES[@]:1}"; do
     for what in out err code; do
       if ! cmp -s "$d/rust.$what" "$d/$side.$what"; then
@@ -244,6 +252,12 @@ check "error: not a version on new"       release-close none       release new n
 check "error: bad --date"                 release-close none       release close 0.5.0 --date not-a-date "${P[@]}"
 check "error: impossible --date"          release-close none       release close 0.5.0 --date 2026-13-01 --apply "${P[@]}"
 check "error: nonexistent --date"         release-close none       release close 0.5.0 --date 2026-02-30 --apply "${P[@]}"
+# A repeated flag is a usage error (exit 2) and must write nothing.
+for rep in "--date 2026-01-01 --date=2026-01-02" "--tag a --tag b" "--apply --apply" "--force --force" "--dry-run --dry-run"; do
+  read -r -a rep_args <<<"$rep"
+  CHECK_ERR_FIRST=1 check "error: repeated ${rep_args[0]}" release-close none release close 0.5.0 --apply "${rep_args[@]}" "${P[@]}"
+done
+CHECK_ERR_FIRST=1 check "error: repeated --plans"        release-close none release close 0.5.0 --apply --plans plans "${P[@]}"
 check "leap-day --date"                   release-close none       release close 0.5.0 --date 2028-02-29 "${P[@]}"
 check "error: malformed record (close)"   release-malformed none   release close 9.9.9 "${P[@]}"
 check "error: malformed record (status)"  release-malformed none   release status "${P[@]}"

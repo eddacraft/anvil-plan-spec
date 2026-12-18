@@ -2037,8 +2037,23 @@ function Invoke-ApsRelease {
     $tag = $null; $date = $null
     $positional = New-Object 'System.Collections.Generic.List[string]'
     $i = 0
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
     while ($i -lt $rest.Count) {
         $a = [string]$rest[$i]
+        # clap rejects any repeated flag (exit 2, nothing written); match it.
+        $flag = $a
+        $eq = $a.IndexOf('=')
+        if ($eq -gt 0) { $flag = $a.Substring(0, $eq) }
+        if (@('--plans', '--tag', '--date', '--apply', '--dry-run', '--force', '--strict') -ccontains $flag) {
+            if (-not $seen.Add($flag)) {
+                $label = $flag
+                if ($flag -ceq '--plans') { $label = '--plans <DIR>' }
+                elseif ($flag -ceq '--tag') { $label = '--tag <SHA>' }
+                elseif ($flag -ceq '--date') { $label = '--date <YYYY-MM-DD>' }
+                Write-RelError ("the argument '" + $label + "' cannot be used multiple times")
+                return 2
+            }
+        }
         if (@('--plans', '--tag', '--date') -ccontains $a) {
             if ($i + 1 -ge $rest.Count) {
                 Write-RelError ("a value is required for '" + $a + ' <' + $a.Substring(2) + ">' but none was supplied")
