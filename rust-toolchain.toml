@@ -1,0 +1,9 @@
+# Pinned Rust toolchain (CIB-009 / ISS-016).
+#
+# Local builds and every CI/release workflow use this exact version, so
+# `cargo clippy` reports the same lint set everywhere. Bump the channel here
+# and the `toolchain:` inputs in .github/workflows/{ci,release}.yml together;
+# test/run.sh fails if they disagree.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]

@@ -72,8 +72,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1" # keep in sync with rust-toolchain.toml
+          components: clippy, rustfmt
           targets: ${{ matrix.target }}
 
       - name: Cache cargo

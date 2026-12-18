@@ -641,6 +641,22 @@ for kw in 'crates.io' 'Scoop' 'binstall'; do
 done
 pass
 
+# Test 39a: one pinned Rust toolchain for local, CI, and release builds (CIB-009 / ISS-016)
+echo -n "Test: Rust toolchain pin agrees across rust-toolchain.toml and workflows... "
+PIN=$(sed -nE 's/^channel = "([^"]+)"/\1/p' "$PROJECT_ROOT/rust-toolchain.toml")
+[[ "$PIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "rust-toolchain.toml must pin an exact version (got: ${PIN:-none})"
+for wf in "$PROJECT_ROOT/.github/workflows/ci.yml" "$PROJECT_ROOT/.github/workflows/release.yml"; do
+  # Every toolchain step must use @master with an explicit toolchain input, and
+  # every toolchain input (quoted or not) must equal the pin.
+  steps=$(grep -cE 'uses: dtolnay/rust-toolchain@' "$wf" || true)
+  master=$(grep -cE 'uses: dtolnay/rust-toolchain@master[[:space:]]*$' "$wf" || true)
+  pinned=$(grep -cE "^[[:space:]]+toolchain: \"?$PIN\"?([[:space:]]|$)" "$wf" || true)
+  inputs=$(grep -cE '^[[:space:]]+toolchain:' "$wf" || true)
+  [[ "$steps" -gt 0 && "$steps" == "$master" ]] || fail "$(basename "$wf"): $master of $steps toolchain steps use @master"
+  [[ "$inputs" == "$steps" && "$pinned" == "$steps" ]] || fail "$(basename "$wf"): $pinned of $steps toolchain steps pin $PIN ($inputs inputs)"
+done
+pass
+
 # Test 39c: index module links are confined to the plan root (CIB-015 / ISS-002)
 echo -n "Test: module links outside the plan root are reported, never opened... "
 LR="$PROJECT_ROOT/test/fixtures/link-root/plans"

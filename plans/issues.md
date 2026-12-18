@@ -297,13 +297,13 @@ identically across the three implementations.
 
 ### ISS-012: Completed-work archive was never rolled for v0.4.0–v0.8.1
 
-| Field      | Value      |
-| ---------- | ---------- |
-| Status     | Open       |
-| Severity   | Low        |
-| Discovered | 2026-09-12 |
-| Module     | REL        |
-| Work Item  | REL-005    |
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-19) |
+| Severity   | Low                 |
+| Discovered | 2026-09-12          |
+| Module     | REL                 |
+| Work Item  | REL-005             |
 
 **Context:** `plans/completed.aps.md` jumps from theme-compacted pre-v0.7.0
 tables to v0.7.0 and then to the v0.9.0 roll. The task tables for v0.4.0,
@@ -323,6 +323,16 @@ closeout sweep REL-005's `aps release close` is specified to perform from the
 prose release records, and the v0.5.0 record is already its acceptance target.
 Reconstructing attribution by hand risks fabricating it, so the false
 `Unreleased` label was corrected on review and the backfill left to the tool.
+
+**Resolution (2026-12-19):** Backfilled without waiting for the bash port.
+`aps release notes` could not drive it alone: it windows by date, two records
+carry no ship date or an inconsistent previous-release date, and same-day
+completions straddle cuts (the existing v0.7.0 section already claims items
+dated on the v0.6.0 ship day). Each release now has a table (and v0.2.0,
+v0.3.0 and v0.7.0 a `Backfilled (ISS-012)` subsection) whose rows come from
+the item IDs and ranges the release record itself names; the few items no
+record names are marked † and attributed by the first git tag containing the
+commit that marked them Complete. Nothing was attributed from dates alone.
 
 **Tracking:** [REL-005](./modules/release-planning.aps.md)
 
@@ -434,13 +444,13 @@ and tests pass across Rust, bash, and PowerShell on Linux.
 
 ### ISS-016: Local clippy silently disagrees with CI's
 
-| Field      | Value      |
-| ---------- | ---------- |
-| Status     | Open       |
-| Severity   | Medium     |
-| Discovered | 2026-09-12 |
-| Module     | CIB        |
-| Work Item  | CIB-009    |
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-19) |
+| Severity   | Medium              |
+| Discovered | 2026-09-12          |
+| Module     | CIB                 |
+| Work Item  | CIB-009             |
 
 **Context:** CI installs `dtolnay/rust-toolchain@stable` and the repo pins no
 toolchain, so CI ran clippy 0.1.98 while a contributor environment had 0.1.94.
@@ -458,19 +468,23 @@ no warning that the local lint set is a subset of CI's.
 plus a `CONTRIBUTING.md` note. Pinning an exact version is the alternative and
 needs CI pinned to match. Decision recorded in CIB-009.
 
+**Resolution (CIB-009):** `rust-toolchain.toml` pins an exact version and
+every CI/release workflow installs the same one; `test/run.sh` fails on any
+disagreement (CIB D-009).
+
 **Tracking:** [CIB-009](./modules/continuous-improvement-backlog.aps.md)
 
 ---
 
 ### ISS-017: Windows setup picker handles key-release events as navigation
 
-| Field      | Value      |
-| ---------- | ---------- |
-| Status     | Open       |
-| Severity   | Medium     |
-| Discovered | 2026-09-18 |
-| Module     | CIB        |
-| Work Item  | CIB-010    |
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-19) |
+| Severity   | Medium              |
+| Discovered | 2026-09-18          |
+| Module     | CIB                 |
+| Work Item  | CIB-010             |
 
 **Context:** A Windows user running PowerShell in Warp reported that arrow-key
 navigation in the interactive `aps setup` picker repeatedly skipped options.
@@ -490,6 +504,10 @@ boundary, and regression coverage proves that one Press/Repeat/Release sequence
 produces exactly one navigation action. The automated setup suite passes; the
 native Windows PowerShell/Warp smoke check is still required before closing the
 issue.
+
+**Resolution (CIB-010):** The setup picker filters to key presses, pinned by a
+Press/Repeat/Release regression test. Closed on that unit-test evidence by
+maintainer decision; the native Warp smoke check was not run.
 
 **Tracking:** [CIB-010](./modules/continuous-improvement-backlog.aps.md)
 

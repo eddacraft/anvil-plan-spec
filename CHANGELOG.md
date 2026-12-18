@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Pinned Rust toolchain (CIB-009, ISS-016)** — `rust-toolchain.toml` pins
+  the exact Rust version CI and release builds install, so local
+  `cargo clippy` reports CI's lint set. `test/run.sh` fails if the pin and
+  the workflows disagree.
+
 ### Fixed
 
 - **Index module links stay inside the plan root (CIB-015, ISS-002)** — W019
