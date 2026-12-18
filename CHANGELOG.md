@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Index module links stay inside the plan root (CIB-015, ISS-002)** — W019
+  and `aps audit` A004 now report a `## Modules` link that is absolute or
+  climbs above the index directory as outside the plan root, without probing
+  the filesystem for it. Previously such a link passed if the out-of-tree file
+  existed. Same behaviour in Rust, bash, and PowerShell.
+
 ### Added
 
 - **Optional `Merged` work-item state (CIB-014, D-049)** — matching anvil-001's

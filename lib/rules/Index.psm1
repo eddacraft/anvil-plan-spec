@@ -15,7 +15,29 @@ function Test-E004Modules {
     return $true
 }
 
-# W019: Link in ## Modules points to a non-existent file
+# True when a module link target leaves the directory holding the index
+# (ISS-002): an absolute path, or a relative path whose .. segments climb above
+# it. Resolved lexically — no filesystem access — so the check is not an
+# existence oracle for out-of-tree paths. Both / and \ separate segments.
+# Mirrors link_escapes_root in cli/src/lint.rs.
+function Test-ApsLinkEscapesRoot {
+    param([string]$Target)
+    if ($Target.StartsWith('/') -or $Target.StartsWith('\')) { return $true }
+    $depth = 0
+    foreach ($segment in ($Target -split '[/\\]')) {
+        if ($segment -eq '' -or $segment -eq '.') { continue }
+        if ($segment -eq '..') {
+            $depth--
+            if ($depth -lt 0) { return $true }
+        } else {
+            $depth++
+        }
+    }
+    return $false
+}
+
+# W019: Link in ## Modules points to a non-existent file, or leaves the plan
+# root (ISS-002 — decided lexically, so the out-of-tree path is never probed)
 #
 # Warning (not error) because the scaffold seed index intentionally links a
 # placeholder module that the user creates later. `aps audit` reports the
@@ -42,7 +64,10 @@ function Test-W019ModuleLinks {
             if ($target -match '^(#|[A-Za-z][A-Za-z0-9+.-]*:)') { continue }
             $target = ($target -split '#')[0]
             if (-not $target) { continue }
-            if (-not (Test-Path -LiteralPath (Join-Path $dir $target))) {
+            if (Test-ApsLinkEscapesRoot -Target $target) {
+                Add-ApsResult -Path $File -Type "warning" -Code "W019" `
+                    -Message "Module link target outside plan root: $target" -Line "$lineNum"
+            } elseif (-not (Test-Path -LiteralPath (Join-Path $dir $target))) {
                 Add-ApsResult -Path $File -Type "warning" -Code "W019" `
                     -Message "Module link target not found: $target" -Line "$lineNum"
             }
@@ -78,6 +103,7 @@ function Test-W006ConductorIndex {
             $target = $target -replace '\s+["''].*$', ''   # strip link titles
             $target = ($target -split '#')[0]              # strip anchor
             if ($target -notmatch '\.aps\.md$') { continue }
+            if (Test-ApsLinkEscapesRoot -Target $target) { continue }   # W019 covers it
             $path = Join-Path $dir $target
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
             if (-not (Test-ApsConductor -FilePath $path)) {

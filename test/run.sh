@@ -641,6 +641,20 @@ for kw in 'crates.io' 'Scoop' 'binstall'; do
 done
 pass
 
+# Test 39c: index module links are confined to the plan root (CIB-015 / ISS-002)
+echo -n "Test: module links outside the plan root are reported, never opened... "
+LR="$PROJECT_ROOT/test/fixtures/link-root/plans"
+out=$($APS lint "$LR" 2>&1 || true)
+for t in '../outside.aps.md' './modules/../../plans/modules/inside.aps.md' '/etc/hostname'; do
+  grep -qF "W019: Module link target outside plan root: $t" <<<"$out" || fail "W019 outside-root missing for $t"
+done
+grep -qF 'W019: Module link target not found: ./modules/missing.aps.md' <<<"$out" || fail "W019 not-found regressed"
+! grep -q 'W006' <<<"$out" || fail "W006 opened an outside-root conductor link"
+out=$($APS audit --no-run --plans "$LR" 2>&1 || true)
+grep -qF 'A004  index        outside-root: ../outside.aps.md (line 22)' <<<"$out" || fail "A004 outside-root wording"
+grep -qF 'A004  index        broken-link: ./modules/missing.aps.md' <<<"$out" || fail "A004 broken-link wording"
+pass
+
 # Test 39b: aps update --global never overwrites a native binary with the bash CLI (CLI-003)
 echo -n "Test: update --global preserves a native binary... "
 $APS update --help 2>&1 | grep -q -- '--global' || fail "bash aps update --help missing --global"

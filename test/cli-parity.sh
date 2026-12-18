@@ -106,6 +106,7 @@ FIXTURES=(
   "release-hardening/plans"
   "lint-order/plans"
   "routing/plans"
+  "link-root/plans"
   "merged/plans"
 )
 
@@ -250,6 +251,25 @@ for step in "${merged_steps[@]}"; do
   fi
 done
 rm -rf "$MERGED_TMP"
+
+echo ""
+
+# Audit link-confinement parity (CIB-015 / ISS-002): A004's broken-link and
+# outside-root findings must be byte-identical between bash and Rust, exit code
+# included. (No PowerShell audit surface.) The wording itself is pinned in
+# test/run.sh so an identical regression in both CLIs still fails.
+for fx in "link-root/plans"; do
+  target="$SCRIPT_DIR/fixtures/$fx"
+  b=$("$BASH_APS" audit --no-run --plans "$target" 2>&1); brc=$?
+  r=$("$RUST_APS" audit --no-run --plans "$target" 2>&1); rrc=$?
+  if [[ "$b" == "$r" && $brc -eq $rrc ]]; then
+    echo -e "${GREEN}OK${NC} audit $fx (rc=$brc)"
+  else
+    echo -e "${RED}DIVERGE${NC} audit bash vs Rust on $fx (rc $brc vs $rrc):"
+    diff <(printf '%s\n' "$b") <(printf '%s\n' "$r") | sed 's/^/    /' | head -10
+    fail=1
+  fi
+done
 
 echo ""
 
