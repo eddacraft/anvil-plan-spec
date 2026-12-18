@@ -38,13 +38,13 @@ three-way parity verified bash = Rust = PowerShell.
 
 ### ISS-002: Link checks follow paths outside the plan root
 
-| Field      | Value       |
-| ---------- | ----------- |
+| Field      | Value               |
+| ---------- | ------------------- |
 | Status     | Closed (2026-12-19) |
-| Severity   | Low         |
-| Discovered | DOGFOOD-002 |
-| Module     | VAL         |
-| Work Item  | CIB-015     |
+| Severity   | Low                 |
+| Discovered | DOGFOOD-002         |
+| Module     | VAL                 |
+| Work Item  | CIB-015             |
 
 **Context:** W019 / A004 existence checks resolve `../`-style link targets
 without confining them to the plan root, so an out-of-tree file that exists
