@@ -557,6 +557,27 @@ present and otherwise emits a visible notice instead of failing. The dead URL
 comes from anvil's own `anvil init` template; the upstream fix is tracked in
 `eddacraft/anvil-001`.
 
+### ISS-020: bash output rewrites backslashes in finding messages
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | CIB        |
+
+**Context:** `lib/output.sh` prints findings with `echo -e`, so escape
+sequences inside a message are interpreted. A W019/A004 target such as
+`\\server\x` prints as `\server\x` in bash but verbatim in Rust and
+PowerShell, and `..\x41.aps.md` would print as `..A.aps.md`. Found by the
+CIB-015 verifier; present on `main` before that change.
+
+**Impact:** Byte-for-byte parity silently fails for messages that contain
+backslashes; the current parity fixtures avoid escape sequences, so CI does
+not catch it.
+
+---
+
 ## Questions
 
 ### Q-001: Which shared claim transport should team mode use?

@@ -24,3 +24,9 @@ Module links must stay inside the plan root (ISS-002).
 | [absolute](/etc/hostname)                      | Absolute path               | Ready  |
 | [backslash](..\outside.aps.md)                 | Windows-style climb         | Ready  |
 | [missing](./modules/missing.aps.md)            | Inside the root, missing    | Ready  |
+
+### Conductor / Crosscutting
+
+| Module                                  | Purpose                          | Status |
+| --------------------------------------- | -------------------------------- | ------ |
+| [conductor-escape](../outside.aps.md)   | W006 must not open this target   | Ready  |

@@ -585,6 +585,12 @@ is promoted back to the relevant module.
   match Rust/bash for mixed-case paths; collision warnings stay with their
   parent file in text and JSON. Full-text parity includes valid files and
   counts so discovery differences cannot hide behind identical warnings.
+- **D-008:** Plan-root link confinement — _decided 2026-12-19: lexical, not
+  `realpath`._ ISS-002 proposed canonicalising module links; CIB-015 instead
+  rejects absolute targets and `..` climbs above the index directory without
+  touching the filesystem, so an out-of-tree path is never probed and the
+  result is identical on every platform. A symlink inside the plan root that
+  points elsewhere is the repository owner's deliberate choice and still passes.
 
 ## Notes
 

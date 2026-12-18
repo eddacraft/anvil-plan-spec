@@ -568,8 +568,9 @@ fn link_targets(line: &str) -> Vec<String> {
     targets
 }
 
-/// W019: link in ## Modules points to a non-existent file. Warning, not
-/// error — the scaffold seed index intentionally links a placeholder.
+/// W019: link in ## Modules points to a non-existent file, or leaves the plan
+/// root (ISS-002; see `link_escapes_root`). Warning, not error — the scaffold
+/// seed index intentionally links a placeholder.
 fn check_w019_module_links(report: &mut LintReport, plan: &PlanFile) {
     let dir = Path::new(&plan.path)
         .parent()

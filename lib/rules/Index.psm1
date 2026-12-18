@@ -36,7 +36,8 @@ function Test-ApsLinkEscapesRoot {
     return $false
 }
 
-# W019: Link in ## Modules points to a non-existent file
+# W019: Link in ## Modules points to a non-existent file, or leaves the plan
+# root (ISS-002 — decided lexically, so the out-of-tree path is never probed)
 #
 # Warning (not error) because the scaffold seed index intentionally links a
 # placeholder module that the user creates later. `aps audit` reports the
