@@ -16,6 +16,8 @@
 #     module and is emitted before W002 — this exercises Get-ApsStatus, whose
 #     spaced-separator misparse once silently disabled W005/W017/W018 in
 #     PowerShell and passed every string guard.
+#   - release records (REL-005): aps.ps1 release new / status / notes / close
+#     on the shared v0.5.0 corpus, including the bytes --apply writes.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -305,6 +307,164 @@ if ($updExit -eq 0 -and (Get-Content -LiteralPath $ccMarker -Raw) -ceq $ccBefore
 }
 Remove-Item -LiteralPath $initCc -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item Env:APS_LOCAL -ErrorAction SilentlyContinue
+
+Write-Host "`nRelease records (REL-005)...`n"
+
+# Scenario 11: aps.ps1 release (new / status / notes / close) on the shared
+# v0.5.0 corpus. test/release-parity.sh asserts byte-for-byte agreement with
+# the Rust binary and bash; this runs the PowerShell port on its own, under
+# whichever PowerShell runs this script, checking exit codes, raw output bytes
+# (UTF-8, LF only) and the files close --apply and new write (no BOM, line
+# endings and final-newline state preserved).
+$PwshExe = (Get-Process -Id $PID).Path
+$EmDash = [string][char]0x2014
+$LF = "`n"
+
+function Invoke-ApsRaw {
+    param([string]$Cwd, [string[]]$ApsArgs)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $PwshExe
+    $quoted = @('-NoProfile', '-File', $ApsPs1) + $ApsArgs | ForEach-Object { '"' + $_ + '"' }
+    $psi.Arguments = [string]::Join(' ', $quoted)
+    $psi.WorkingDirectory = $Cwd
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $errMem = New-Object System.IO.MemoryStream
+    $errTask = $p.StandardError.BaseStream.CopyToAsync($errMem)
+    $outMem = New-Object System.IO.MemoryStream
+    $p.StandardOutput.BaseStream.CopyTo($outMem)
+    $errTask.Wait()
+    $p.WaitForExit()
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    return [pscustomobject]@{
+        Code = $p.ExitCode
+        Out = $utf8.GetString($outMem.ToArray())
+        Err = $utf8.GetString($errMem.ToArray())
+    }
+}
+
+function New-ReleaseFixture {
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("aps-ps-release-" + [System.Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    Copy-Item -Path (Join-Path $FixturesRoot 'release-close/plans') -Destination $tmp -Recurse -Force
+    return $tmp
+}
+
+function Get-Bytes([string]$Path) { return [System.IO.File]::ReadAllBytes($Path) }
+function Test-SameBytes($A, $B) { return ([Convert]::ToBase64String($A) -ceq [Convert]::ToBase64String($B)) }
+
+$rel = New-ReleaseFixture
+try {
+    $mono = Join-Path $rel 'plans/modules/monorepo.aps.md'
+    $record = Join-Path $rel 'plans/releases/v0.5.0.md'
+
+    $r = Invoke-ApsRaw $rel @('release', 'status', '0.5.0', '--plans', 'plans')
+    if ($r.Code -eq 0 -and
+        $r.Out.Contains("Work items: 10 in scope $EmDash 8 Complete, 2 awaiting closeout, 0 open$LF") -and
+        $r.Out.StartsWith("Release v0.5.0 $EmDash Shipped$LF", [System.StringComparison]::Ordinal) -and
+        -not $r.Out.Contains("`r")) {
+        Pass 'release status counts the v0.5.0 corpus (UTF-8, LF-only output)'
+    } else {
+        Fail "release status (exit $($r.Code)): $($r.Out)$($r.Err)"
+    }
+
+    $r = Invoke-ApsRaw $rel @('release', 'notes', '0.5.0', '--plans', 'plans')
+    if ($r.Code -eq 0 -and $r.Out.StartsWith("## v0.5.0 $EmDash 2026-07-13$LF", [System.StringComparison]::Ordinal) -and
+        $r.Out.Contains('### Undated (verify manually)')) {
+        Pass 'release notes drafts the v0.5.0 notes'
+    } else {
+        Fail "release notes (exit $($r.Code)): $($r.Out)$($r.Err)"
+    }
+
+    $before = Get-Bytes $mono
+    $r = Invoke-ApsRaw $rel @('release', 'close', '0.5.0', '--plans', 'plans')
+    if ($r.Code -eq 0 -and $r.Out.Contains('Advancing 2 work item(s):') -and (Test-SameBytes $before (Get-Bytes $mono))) {
+        Pass 'release close dry run lists the two Merged items and writes nothing'
+    } else {
+        Fail "release close dry run (exit $($r.Code)): $($r.Out)$($r.Err)"
+    }
+
+    $shipped = Get-Bytes $record
+    $text = [System.Text.Encoding]::UTF8.GetString($shipped)
+    $cutting = $text.Replace('| Status           | Shipped', '| Status           | Cutting')
+    [System.IO.File]::WriteAllBytes($record, (New-Object System.Text.UTF8Encoding($false)).GetBytes($cutting))
+    $r = Invoke-ApsRaw $rel @('release', 'close', '0.5.0', '--apply', '--plans', 'plans')
+    if ($r.Code -eq 1 -and $r.Err.Contains('refusing to advance work items') -and (Test-SameBytes $before (Get-Bytes $mono))) {
+        Pass 'release close --apply refuses an unshipped record without --force'
+    } else {
+        Fail "unshipped --apply was not refused (exit $($r.Code)): $($r.Err)"
+    }
+    [System.IO.File]::WriteAllBytes($record, $shipped)
+
+    $r = Invoke-ApsRaw $rel @('release', 'close', '0.5.0', '--apply', '--plans=plans')
+    $after = Get-Bytes $mono
+    $afterText = [System.Text.Encoding]::UTF8.GetString($after)
+    $evidence = '- **Released:** v0.5.0 (2026-07-13, tag `408f8cf`) ' + $EmDash + ' was Merged: 2026-07-10'
+    if ($r.Code -eq 0 -and $afterText.Contains($evidence) -and
+        $afterText.Contains('| MONO | @aneki | medium   | Complete    |') -and
+        -not ($after[0] -eq 0xEF -and $after[1] -eq 0xBB -and $after[2] -eq 0xBF)) {
+        Pass 'release close --apply stamps evidence and advances the module row (no BOM)'
+    } else {
+        Fail "release close --apply (exit $($r.Code)): $($r.Out)$($r.Err)"
+    }
+    $r = Invoke-ApsRaw $rel @('release', 'close', '0.5.0', '--apply', '--plans', 'plans')
+    if ($r.Code -eq 0 -and (Test-SameBytes $after (Get-Bytes $mono))) {
+        Pass 'release close --apply is idempotent'
+    } else {
+        Fail "second --apply changed the plan (exit $($r.Code))"
+    }
+
+    $r = Invoke-ApsRaw $rel @('release', 'new', '0.6.0', '--plans', 'plans')
+    $newPath = Join-Path $rel 'plans/releases/v0.6.0.md'
+    $newText = if (Test-Path -LiteralPath $newPath) { [System.IO.File]::ReadAllText($newPath) } else { '' }
+    if ($r.Code -eq 0 -and $newText.Contains('| Previous release | v0.5.0') -and -not $newText.Contains("`r")) {
+        Pass 'release new fills the previous release from the embedded template'
+    } else {
+        Fail "release new (exit $($r.Code)): $($r.Out)$($r.Err)"
+    }
+    $r = Invoke-ApsRaw $rel @('release', 'new', '0.6.0', '--plans', 'plans')
+    if ($r.Code -eq 1 -and $r.Err.Contains('refusing to overwrite')) {
+        Pass 'release new refuses to overwrite an existing record'
+    } else {
+        Fail "release new overwrote a record (exit $($r.Code))"
+    }
+
+    $r = Invoke-ApsRaw $rel @('release', 'status', '9.9.9', '--plans', 'plans')
+    $r2 = Invoke-ApsRaw $rel @('release', 'bogus')
+    if ($r.Code -eq 1 -and $r.Err.StartsWith('error: no release record at ', [System.StringComparison]::Ordinal) -and $r2.Code -eq 2) {
+        Pass 'release error paths exit 1 (unknown version) and 2 (usage)'
+    } else {
+        Fail "release error paths (exit $($r.Code) / $($r2.Code)): $($r.Err)$($r2.Err)"
+    }
+} finally {
+    Remove-Item -LiteralPath $rel -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# CRLF and no-final-newline files keep their shape through --apply.
+$rel = New-ReleaseFixture
+try {
+    $mono = Join-Path $rel 'plans/modules/monorepo.aps.md'
+    $index = Join-Path $rel 'plans/index.aps.md'
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $monoText = [System.IO.File]::ReadAllText($mono).Replace($LF, "`r$LF")
+    [System.IO.File]::WriteAllBytes($mono, $utf8.GetBytes($monoText))
+    $indexText = [System.IO.File]::ReadAllText($index).TrimEnd($LF.ToCharArray())
+    [System.IO.File]::WriteAllBytes($index, $utf8.GetBytes($indexText))
+    $r = Invoke-ApsRaw $rel @('release', 'close', '0.5.0', '--apply', '--plans', 'plans')
+    $monoAfter = [System.IO.File]::ReadAllText($mono)
+    $indexAfter = [System.IO.File]::ReadAllText($index)
+    $crlfLines = ([regex]::Matches($monoAfter, "`r$LF")).Count
+    if ($r.Code -eq 0 -and $crlfLines -gt 20 -and $monoAfter.EndsWith("`r$LF") -and
+        -not $indexAfter.EndsWith($LF) -and $indexAfter.Contains('Complete')) {
+        Pass 'release close --apply keeps CRLF lines and a missing final newline'
+    } else {
+        Fail "CRLF / no-EOL shape not preserved (exit $($r.Code)): $($r.Err)"
+    }
+} finally {
+    Remove-Item -LiteralPath $rel -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 Write-Host "`nVersion surface (CIB-007)...`n"
 

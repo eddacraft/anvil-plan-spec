@@ -2,17 +2,23 @@
 #
 # Cross-CLI parity for "aps release" (REL-005, D-039).
 #
-# Runs the Rust binary and the bash CLI over the shared release fixtures
-# (test/fixtures/release-*/) for every subcommand and error path, and asserts
-# byte-identical stdout, stderr and exit code, plus identical resulting file
-# trees for the commands that write (close --apply, new). Each CLI works on
-# its own fresh copy of the fixture, so a write by one can never leak into the
-# other's input.
+# Runs the Rust binary, the bash CLI and the PowerShell CLI over the shared
+# release fixtures (test/fixtures/release-*/) for every subcommand and error
+# path, and asserts byte-identical stdout, stderr and exit code, plus
+# identical resulting file trees for the commands that write (close --apply,
+# new). Each CLI works on its own fresh copy of the fixture, so a write by one
+# can never leak into another's input. Nothing is normalised: lib/Release.psm1
+# writes raw UTF-8 bytes with LF line endings, so even CRLF output would fail.
 #
 # Rust binary: APS_RUST_BIN, else a prebuilt cli/target/{release,debug}/aps
 # whose --version matches cli/Cargo.toml, else built on the fly (same rules as
 # test/cli-parity.sh). A relative APS_RUST_BIN is resolved against the repo
 # root.
+#
+# PowerShell: APS_PWSH, else `pwsh` on PATH (same rule as test/cli-parity.sh).
+# Without either, the PowerShell leg is skipped with a loud warning, unless
+# APS_REQUIRE_PWSH=1 (set by the cli-parity CI job, whose ubuntu runner ships
+# pwsh), which turns a missing pwsh into a failure.
 
 set -u
 
@@ -21,6 +27,7 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT" || { echo "cannot cd to repo root: $ROOT"; exit 1; }
 
 BASH_APS="$ROOT/bin/aps"
+PS_APS="$ROOT/bin/aps.ps1"
 FIXTURES="$ROOT/test/fixtures"
 
 # --- Locate the Rust binary (mirrors test/cli-parity.sh) ----------------------
@@ -44,6 +51,22 @@ if [[ -z "$RUST_APS" ]]; then
   RUST_APS="$ROOT/cli/target/debug/aps"
 fi
 
+# --- Locate pwsh (required in CI, optional locally) ----------------------------
+PWSH="${APS_PWSH:-}"
+[[ -z "$PWSH" ]] && command -v pwsh >/dev/null 2>&1 && PWSH="pwsh"
+HAVE_PWSH=false
+if [[ -n "$PWSH" ]]; then
+  HAVE_PWSH=true
+elif [[ "${APS_REQUIRE_PWSH:-}" == 1 ]]; then
+  echo "ERROR: APS_REQUIRE_PWSH=1 but pwsh was not found (set APS_PWSH or install PowerShell)."
+  exit 1
+else
+  echo "WARNING: pwsh not found — skipping the PowerShell leg (bash vs Rust only)."
+  echo "         Install PowerShell or set APS_PWSH for full three-way parity."
+fi
+SIDES=(rust bash)
+[[ $HAVE_PWSH == true ]] && SIDES+=(ps)
+
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
 fail=0
 cases=0
@@ -65,6 +88,12 @@ mutate() {
     partial)
       awk '!done && $0 == "- **Status:** Complete" { print "- **Status:** Ready"; done = 1; next } { print }' \
         "$plans/modules/monorepo.aps.md" > "$plans/tmp" && mv "$plans/tmp" "$plans/modules/monorepo.aps.md" ;;
+    twoopen)
+      # An open item in each module: close's skipped list must come out sorted
+      # by ID (CIP before MONO) even though the record scopes monorepo first.
+      mutate "$plans" partial
+      awk '!done && $0 == "- **Status:** Complete" { print "- **Status:** Ready"; done = 1; next } { print }' \
+        "$plans/modules/ci-parity.aps.md" > "$plans/tmp" && mv "$plans/tmp" "$plans/modules/ci-parity.aps.md" ;;
     fallback)
       awk '
         index($0, "**APS module:** [monorepo](../modules/monorepo.aps.md) (MONO-001") == 1 {
@@ -105,7 +134,7 @@ check() {
   shift 3
   cases=$((cases + 1))
   local d="$WORK/$cases" side what ok=true
-  for side in rust bash; do
+  for side in "${SIDES[@]}"; do
     mkdir -p "$d/$side"
     if [[ "$fixture" != "-" ]]; then
       cp -R "$FIXTURES/$fixture/plans" "$d/$side/plans"
@@ -115,18 +144,23 @@ check() {
   # CHECK_CWD runs the command from a subdirectory (e.g. inside plans/).
   (cd "$d/rust/${CHECK_CWD:-.}" && "$RUST_APS" "$@" > "$d/rust.out" 2> "$d/rust.err"; echo "$?" > "$d/rust.code")
   (cd "$d/bash/${CHECK_CWD:-.}" && bash "$BASH_APS" "$@" > "$d/bash.out" 2> "$d/bash.err"; echo "$?" > "$d/bash.code")
-  for what in out err code; do
-    if ! cmp -s "$d/rust.$what" "$d/bash.$what"; then
+  if [[ $HAVE_PWSH == true ]]; then
+    (cd "$d/ps/${CHECK_CWD:-.}" && "$PWSH" -NoProfile -File "$PS_APS" "$@" > "$d/ps.out" 2> "$d/ps.err"; echo "$?" > "$d/ps.code")
+  fi
+  for side in "${SIDES[@]:1}"; do
+    for what in out err code; do
+      if ! cmp -s "$d/rust.$what" "$d/$side.$what"; then
+        ok=false
+        echo -e "${RED}FAIL${NC} $name: std$what differs, Rust vs $side (aps $*)"
+        diff "$d/rust.$what" "$d/$side.$what" | head -20 | sed 's/^/    /'
+      fi
+    done
+    if ! diff -r "$d/rust" "$d/$side" > /dev/null 2>&1; then
       ok=false
-      echo -e "${RED}FAIL${NC} $name: std$what differs (aps $*)"
-      diff "$d/rust.$what" "$d/bash.$what" | head -20 | sed 's/^/    /'
+      echo -e "${RED}FAIL${NC} $name: resulting file trees differ, Rust vs $side (aps $*)"
+      diff -r "$d/rust" "$d/$side" 2>&1 | head -20 | sed 's/^/    /'
     fi
   done
-  if ! diff -r "$d/rust" "$d/bash" > /dev/null 2>&1; then
-    ok=false
-    echo -e "${RED}FAIL${NC} $name: resulting file trees differ (aps $*)"
-    diff -r "$d/rust" "$d/bash" 2>&1 | head -20 | sed 's/^/    /'
-  fi
   if [[ "$ok" == true ]]; then
     echo -e "${GREEN}ok${NC}   $name (exit $(cat "$d/rust.code"))"
   else
@@ -136,6 +170,7 @@ check() {
 
 echo "Rust: $RUST_APS"
 echo "bash: $BASH_APS"
+if [[ $HAVE_PWSH == true ]]; then echo "pwsh: $PWSH ($PS_APS)"; fi
 echo ""
 
 P=(--plans plans)
@@ -170,6 +205,7 @@ check "close tag/date overrides"          release-close none       release close
 check "close --flag=value forms"          release-close none       release close 0.5.0 --tag=abcdef1 --date=2026-08-01 --plans=plans
 check "close unresolved mention"          release-close unresolved release close 0.5.0 "${P[@]}"
 check "close partial module"              release-close partial    release close 0.5.0 "${P[@]}"
+check "close skipped items sorted by ID"  release-close twoopen    release close 0.5.0 "${P[@]}"
 check "close Related fallback"            release-close fallback   release close 0.5.0 "${P[@]}"
 check "close unshipped dry run warns"     release-close cutting    release close 0.5.0 "${P[@]}"
 check "close no shipped date"             release-dates none       release close 0.4.0 "${P[@]}"
@@ -212,7 +248,8 @@ check "leap-day --date"                   release-close none       release close
 check "error: malformed record (close)"   release-malformed none   release close 9.9.9 "${P[@]}"
 check "error: malformed record (status)"  release-malformed none   release status "${P[@]}"
 
-# --- The bash fallback template must stay byte-identical to the one Rust embeds.
+# --- The bash and PowerShell fallback templates must stay byte-identical to the
+# one Rust embeds.
 cases=$((cases + 1))
 if bash -c 'source "$1/lib/release.sh"; rel_embedded_template' _ "$ROOT" | cmp -s - "$ROOT/templates/release.template.md"; then
   echo -e "${GREEN}ok${NC}   embedded template matches templates/release.template.md"
@@ -220,10 +257,28 @@ else
   echo -e "${RED}FAIL${NC} lib/release.sh embedded template drifted from templates/release.template.md"
   fail=1
 fi
+if [[ $HAVE_PWSH == true ]]; then
+  cases=$((cases + 1))
+  # shellcheck disable=SC2016 # a PowerShell program, expanded by pwsh
+  REL_ROOT="$ROOT" REL_OUT="$WORK/ps-template.md" "$PWSH" -NoProfile -Command '
+    Import-Module (Join-Path $env:REL_ROOT "lib/Release.psm1")
+    [System.IO.File]::WriteAllBytes($env:REL_OUT, [System.Text.UTF8Encoding]::new($false).GetBytes((Get-RelEmbeddedTemplate)))
+  '
+  if cmp -s "$WORK/ps-template.md" "$ROOT/templates/release.template.md"; then
+    echo -e "${GREEN}ok${NC}   PowerShell embedded template matches templates/release.template.md"
+  else
+    echo -e "${RED}FAIL${NC} lib/Release.psm1 embedded template drifted from templates/release.template.md"
+    fail=1
+  fi
+fi
 
 echo ""
 if [[ "$fail" -ne 0 ]]; then
   echo -e "${RED}release parity: FAILED${NC} ($cases cases)"
   exit 1
 fi
-echo -e "${GREEN}release parity: all $cases cases identical${NC}"
+if [[ $HAVE_PWSH == true ]]; then
+  echo -e "${GREEN}release parity: all $cases cases identical across Rust, bash and PowerShell${NC}"
+else
+  echo -e "${GREEN}release parity: all $cases cases identical (Rust vs bash; PowerShell leg SKIPPED)${NC}"
+fi

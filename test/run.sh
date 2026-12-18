@@ -1149,7 +1149,31 @@ rm -rf "$REL_TMP"
 grep -q 'release-parity.sh' "$PROJECT_ROOT/.github/workflows/ci.yml" || fail "ci.yml does not run test/release-parity.sh"
 pass
 
-echo -n "Test: aps release Rust/bash parity (test/release-parity.sh)... "
+# Test 63b: REL-005 / D-039 — PowerShell `aps release` (lib/Release.psm1).
+# String guards only (this suite runs without pwsh): the port exists, is wired
+# into bin/aps.ps1, ships in every PowerShell manifest, stays pure ASCII
+# (Windows PowerShell 5.1 reads a BOM-less script as ANSI), and is exercised by
+# both harnesses. Behaviour: test/ps-parity.ps1 (powershell CI job) and the
+# three-way byte-for-byte test/release-parity.sh (cli-parity CI job).
+echo -n "Test: aps release PowerShell port present and shipped... "
+PS_REL="$PROJECT_ROOT/lib/Release.psm1"
+[[ -f "$PS_REL" ]] || fail "lib/Release.psm1 missing"
+grep -q 'function Invoke-ApsRelease' "$PS_REL" || fail "Release.psm1 missing Invoke-ApsRelease"
+grep -q 'Release.psm1' "$PROJECT_ROOT/bin/aps.ps1" || fail "bin/aps.ps1 does not import lib/Release.psm1"
+grep -q 'Invoke-ApsRelease' "$PROJECT_ROOT/bin/aps.ps1" || fail "bin/aps.ps1 does not dispatch release"
+for manifest in lib/Scaffold.psm1 scaffold/install.ps1 scaffold/update scaffold/update.ps1; do
+  grep -qF 'lib/Release.psm1' "$PROJECT_ROOT/$manifest" || fail "$manifest manifest missing lib/Release.psm1"
+done
+[[ $(grep -c 'lib/Release.psm1' "$PROJECT_ROOT/scaffold/install.ps1") -ge 2 ]] \
+  || fail "scaffold/install.ps1 must ship lib/Release.psm1 in both the global and vendored lists"
+if LC_ALL=C grep -q $'[\x80-\xff]' "$PS_REL"; then
+  fail "lib/Release.psm1 must stay pure ASCII (spell non-ASCII as [char] codes)"
+fi
+grep -q 'PS_APS' "$PROJECT_ROOT/test/release-parity.sh" || fail "release-parity.sh has no PowerShell leg"
+grep -q "'release', 'close'" "$PROJECT_ROOT/test/ps-parity.ps1" || fail "ps-parity.ps1 does not exercise aps.ps1 release"
+pass
+
+echo -n "Test: aps release Rust/bash/PowerShell parity (test/release-parity.sh)... "
 if [[ -n "${APS_RUST_BIN:-}" || -x "$PROJECT_ROOT/cli/target/debug/aps" || -x "$PROJECT_ROOT/cli/target/release/aps" ]]; then
   parity_out=$(bash "$PROJECT_ROOT/test/release-parity.sh" 2>&1) || fail "release parity failed:
 $parity_out"
