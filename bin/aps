@@ -16,6 +16,7 @@
 #   aps graph [module]    Show work item dependency graph
 #   aps rollup            Print a roll-up table for a federated (nested) parent
 #   aps audit [module]    Audit plan state against reality
+#   aps release <cmd>     Create, track, and close out release records
 #   aps --version         Print the CLI version
 #   aps --help            Show this help
 #
@@ -46,6 +47,7 @@ source "$LIB_DIR/scaffold.sh"
 source "$LIB_DIR/orchestrate.sh"
 source "$LIB_DIR/audit.sh"
 source "$LIB_DIR/export.sh"
+source "$LIB_DIR/release.sh"
 
 show_help() {
   cat <<EOF
@@ -66,6 +68,7 @@ Usage:
   aps rollup            Print a roll-up table for a federated (nested) parent
   aps audit [module]    Audit plan state (overstated/understated/stale)
   aps export [--json]   Emit a JSON snapshot of the plan tree (aps-export/v1)
+  aps release <cmd>     Release records: new, status, notes, close (dry run by default)
   aps --version         Print the CLI version
   aps --help            Show this help
 
@@ -94,6 +97,8 @@ Examples:
   aps graph auth              # Show auth dependency graph
   aps audit                   # Audit the whole plan
   aps audit auth --json       # Audit auth module, JSON output
+  aps release status          # Completion summary for the newest release record
+  aps release close 0.5.0     # Preview the post-release status closeout
 EOF
 }
 
@@ -152,6 +157,10 @@ main() {
     export)
       shift
       cmd_export "$@"
+      ;;
+    release)
+      shift
+      cmd_release "$@"
       ;;
     --version|-V)
       echo "aps ${APS_CLI_VERSION}"

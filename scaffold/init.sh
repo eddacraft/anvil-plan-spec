@@ -117,6 +117,7 @@ install_cli() {
     "lib/orchestrate.sh"
     "lib/audit.sh"
     "lib/export.sh"
+    "lib/release.sh"
     "lib/scaffold.sh"
     "lib/rules/common.sh"
     "lib/rules/issues.sh"

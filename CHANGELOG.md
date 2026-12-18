@@ -16,8 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   line, reporting every item advanced or skipped. Dry-run is the default;
   `--apply` mutates, and refuses a record that has not shipped unless
   `--force`. The prose record drives the closeout — no JSON sidecar.
-  **Not yet in the bash or PowerShell CLIs**, so per D-039 the work item stays
-  In Progress until all three agree with shared-fixture coverage.
+  The bash CLI now carries the same surface (`lib/release.sh`), byte-identical
+  to Rust over the shared `test/fixtures/release-*/` corpus
+  (`test/release-parity.sh`, run in CI). **Not yet in the PowerShell CLI**, so
+  per D-039 the work item stays In Progress until all three agree.
 
 ## [0.9.0] - 2026-09-23
 

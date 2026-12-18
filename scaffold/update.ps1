@@ -64,6 +64,7 @@ function Write-Step  { param([string]$Msg) Write-Host "==> " -ForegroundColor Bl
 $CliFilesBash = @(
     "bin/aps"
     "lib/output.sh", "lib/lint.sh", "lib/orchestrate.sh", "lib/audit.sh", "lib/export.sh"
+    "lib/release.sh"
     "lib/scaffold.sh"
     "lib/rules/common.sh", "lib/rules/module.sh", "lib/rules/index.sh"
     "lib/rules/workitem.sh", "lib/rules/issues.sh", "lib/rules/design.sh"
