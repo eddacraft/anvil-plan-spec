@@ -168,4 +168,57 @@ output=$("$APS" next zstatus --plans "$PLANS")
 assert_contains "$output" "ZSTAT-002: Ready item behind Done dependency"
 assert_contains "$output" "Dependencies: ZSTAT-001"
 
+# --- optional Merged state (D-049) ---
+
+MERGED_FIXTURE="$ROOT/test/fixtures/merged"
+cp -r "$MERGED_FIXTURE" "$WORK_DIR/merged"
+MERGED_PLANS="$WORK_DIR/merged/plans"
+MERGED_FILE="$MERGED_PLANS/modules/merged.aps.md"
+
+# A Merged dependency unblocks its dependant
+output=$("$APS" next --plans "$MERGED_PLANS")
+assert_contains "$output" "MRG-002: Ready behind a Merged dependency"
+
+output=$("$APS" graph --plans "$MERGED_PLANS")
+assert_contains "$output" "MRG-001 [Merged] Merged but unreleased"
+assert_contains "$output" "<- MRG-001[Merged]"
+
+# A Merged item is done: it cannot be restarted
+if output=$("$APS" start MRG-001 --plans "$MERGED_PLANS" 2>&1); then
+  printf 'Expected start on a Merged item to fail\n' >&2
+  exit 1
+fi
+assert_contains "$output" "MRG-001 is already Merged - cannot restart"
+
+# An In Progress dependency still blocks
+if output=$("$APS" start MRG-004 --plans "$MERGED_PLANS" 2>&1); then
+  printf 'Expected MRG-004 to be blocked by In Progress MRG-003\n' >&2
+  exit 1
+fi
+
+# --merged only applies to In Progress items
+if output=$("$APS" complete MRG-002 --merged --plans "$MERGED_PLANS" 2>&1); then
+  printf 'Expected complete --merged on a Ready item to fail\n' >&2
+  exit 1
+fi
+assert_contains "$output" "cannot mark Merged (must be In Progress)"
+
+today=$(date -u +%Y-%m-%d)
+output=$("$APS" complete MRG-003 --merged --plans "$MERGED_PLANS")
+assert_contains "$output" "Marked MRG-003 as Merged: $today"
+assert_file_contains "$MERGED_FILE" "- **Status:** Merged: $today"
+
+output=$("$APS" complete MRG-003 --merged --plans "$MERGED_PLANS" 2>&1)
+assert_contains "$output" "MRG-003 is already Merged (no change)"
+
+output=$("$APS" start MRG-004 --plans "$MERGED_PLANS")
+assert_contains "$output" "Marked MRG-004 as In Progress"
+
+# A plain complete promotes Merged to Complete; --merged never demotes
+output=$("$APS" complete MRG-003 --plans "$MERGED_PLANS")
+assert_contains "$output" "Marked MRG-003 as Complete: $today"
+output=$("$APS" complete MRG-003 --merged --plans "$MERGED_PLANS" 2>&1)
+assert_contains "$output" "MRG-003 is already Complete (no change)"
+assert_file_contains "$MERGED_FILE" "- **Status:** Complete: $today"
+
 printf 'orchestrate tests passed\n'

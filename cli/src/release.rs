@@ -27,10 +27,11 @@ use crate::parser::{self, PlanFile};
 /// `plans/releases/.release.template.md` of its own.
 const EMBEDDED_TEMPLATE: &str = include_str!("../templates/release.template.md");
 
-/// Lifecycle states that `close` advances. `parser::normalize_status` reports
-/// these as `Unknown` by design — they are terminal *compaction* markers
-/// (plans/aps-rules.md § Status Vocabulary), not canonical states — so the
-/// release lifecycle recognises them here and nowhere else.
+/// Lifecycle states that `close` advances. `Merged` is the optional
+/// post-merge state that `parser::normalize_status` reports as `Merged`
+/// (D-049); `Released` / `Shipped` are terminal *compaction* markers it
+/// reports as `Unknown` (plans/aps-rules.md § Status Vocabulary). Matching the
+/// raw text here keeps all three in one releasable bucket.
 const RELEASE_STATES: [&str; 3] = ["merged", "released", "shipped"];
 
 /// Record `Status` values that mean the cut is out the door, so advancing
@@ -696,8 +697,9 @@ fn starts_with_word(text: &str, word: &str) -> bool {
 
 /// Bucket a raw status. The canonical vocabulary and its documented aliases
 /// (`Proposed` → `Draft`, `Done` → `Complete`) come from
-/// `parser::normalize_status`; the release lifecycle states it reports as
-/// `Unknown` are recognised here.
+/// `parser::normalize_status`; the release lifecycle states (`Merged`, plus
+/// `Released` / `Shipped`, which it reports as `Unknown`) are recognised here
+/// first.
 fn lifecycle(raw: &str) -> Life {
     let letters: String = raw
         .chars()

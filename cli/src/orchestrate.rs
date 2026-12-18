@@ -318,8 +318,11 @@ pub fn cmd_start(plan_root: &str, id: &str, child_scope: &str) -> i32 {
     let already_started = match item.status.as_str() {
         "Ready" => false,
         "In Progress" => true,
-        "Complete" => {
-            eprintln!("error: {resolved_id} is already Complete - cannot restart");
+        "Complete" | "Merged" => {
+            eprintln!(
+                "error: {resolved_id} is already {} - cannot restart",
+                item.status
+            );
             return 1;
         }
         other => {
@@ -366,7 +369,17 @@ pub fn cmd_start(plan_root: &str, id: &str, child_scope: &str) -> i32 {
 /// `aps complete <ID>` — close out an In Progress work item (`cmd_complete`).
 /// In a federated tree the ref may carry a `<child>:` prefix and `--child`
 /// scopes resolution.
-pub fn cmd_complete(plan_root: &str, id: &str, learning: Option<&str>, child_scope: &str) -> i32 {
+///
+/// With `merged`, the item stops at the optional `Merged` state (D-049)
+/// instead of `Complete`; a later plain `complete` (or `aps release close`)
+/// advances it.
+pub fn cmd_complete(
+    plan_root: &str,
+    id: &str,
+    learning: Option<&str>,
+    child_scope: &str,
+    merged: bool,
+) -> i32 {
     let root = Path::new(plan_root);
     if !root.is_dir() {
         eprintln!("error: Path not found: {plan_root}");
@@ -396,15 +409,25 @@ pub fn cmd_complete(plan_root: &str, id: &str, learning: Option<&str>, child_sco
     let resolved_id = item.id.clone();
     let file = item.file.clone();
 
-    match item.status.as_str() {
-        "In Progress" => {}
-        "Complete" => {
-            eprintln!("warning: {resolved_id} is already Complete (no change)");
+    let target = if merged { "Merged" } else { "Complete" };
+    match (item.status.as_str(), merged) {
+        ("In Progress", _) | ("Merged", false) => {}
+        ("Complete", _) | ("Merged", true) => {
+            eprintln!(
+                "warning: {resolved_id} is already {} (no change)",
+                item.status
+            );
             return 0;
         }
-        other => {
+        (other, true) => {
             eprintln!(
-                "error: {resolved_id} has status '{other}' - cannot complete (must be In Progress)"
+                "error: {resolved_id} has status '{other}' - cannot mark Merged (must be In Progress)"
+            );
+            return 1;
+        }
+        (other, false) => {
+            eprintln!(
+                "error: {resolved_id} has status '{other}' - cannot complete (must be In Progress or Merged)"
             );
             return 1;
         }
@@ -426,7 +449,7 @@ pub fn cmd_complete(plan_root: &str, id: &str, learning: Option<&str>, child_sco
         &file,
         &resolved_id,
         RewriteMode::Status,
-        &format!("Complete: {today}"),
+        &format!("{target}: {today}"),
     ) {
         eprintln!("error: {err}");
         return 1;
@@ -438,7 +461,7 @@ pub fn cmd_complete(plan_root: &str, id: &str, learning: Option<&str>, child_sco
         return 1;
     }
 
-    println!("Marked {resolved_id} as Complete: {today}");
+    println!("Marked {resolved_id} as {target}: {today}");
     if !learning.is_empty() {
         println!("Learning recorded for {resolved_id}");
     }
@@ -522,7 +545,11 @@ mod tests {
     use std::path::PathBuf;
 
     fn work_copy(tag: &str) -> PathBuf {
-        let src = PathBuf::from("../test/fixtures/orchestrate");
+        work_copy_of("orchestrate", tag)
+    }
+
+    fn work_copy_of(fixture: &str, tag: &str) -> PathBuf {
+        let src = PathBuf::from("../test/fixtures").join(fixture);
         let dst = std::env::temp_dir().join(format!("aps-orch-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dst);
         copy_dir(&src, &dst);
@@ -540,6 +567,63 @@ mod tests {
                 fs::copy(&from, &to).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn merged_dependency_unblocks_and_cannot_restart() {
+        let root = work_copy_of("merged", "merged-deps");
+        let plans = root.join("plans");
+        let plans = plans.to_str().unwrap();
+        let graph = PlanGraph::load(Path::new(plans)).unwrap();
+        let status = |id: &str| {
+            graph
+                .items
+                .iter()
+                .find(|i| i.id == id)
+                .unwrap()
+                .status
+                .clone()
+        };
+        assert_eq!(status("MRG-001"), "Merged");
+        assert!(graph.deps_complete("MRG-001", ""));
+        assert!(!graph.deps_complete("MRG-003", ""));
+        // A Merged item is done: it cannot be restarted.
+        assert_eq!(cmd_start(plans, "MRG-001", ""), 1);
+        // Its dependant can start.
+        assert_eq!(cmd_start(plans, "MRG-002", ""), 0);
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn complete_merged_then_complete() {
+        let root = work_copy_of("merged", "merged-flow");
+        let plans = root.join("plans");
+        let plans_s = plans.to_str().unwrap();
+        let module = plans.join("modules/merged.aps.md");
+
+        // Dependant is blocked while MRG-003 is In Progress.
+        assert_eq!(cmd_start(plans_s, "MRG-004", ""), 1);
+
+        assert_eq!(cmd_complete(plans_s, "MRG-003", None, "", true), 0);
+        let text = fs::read_to_string(&module).unwrap();
+        let today = date::today_utc_ymd();
+        assert!(text.contains(&format!("- **Status:** Merged: {today}")));
+        // Re-marking Merged is a no-op warning; the dependant is now unblocked.
+        assert_eq!(cmd_complete(plans_s, "MRG-003", None, "", true), 0);
+        assert_eq!(cmd_start(plans_s, "MRG-004", ""), 0);
+
+        // A plain complete promotes Merged to Complete.
+        assert_eq!(cmd_complete(plans_s, "MRG-003", None, "", false), 0);
+        let text = fs::read_to_string(&module).unwrap();
+        assert!(text.contains(&format!("- **Status:** Complete: {today}")));
+        // --merged on a Complete item is a no-op, never a demotion.
+        assert_eq!(cmd_complete(plans_s, "MRG-003", None, "", true), 0);
+        let after = fs::read_to_string(&module).unwrap();
+        assert_eq!(text, after);
+
+        // --merged on a Ready item is rejected.
+        assert_eq!(cmd_complete(plans_s, "MRG-002", None, "", true), 1);
+        fs::remove_dir_all(&root).ok();
     }
 
     #[test]
@@ -602,7 +686,13 @@ mod tests {
         let plans = root.join("plans");
         let plans_s = plans.to_str().unwrap();
         assert_eq!(cmd_start(plans_s, "AUTH-003", ""), 0);
-        let code = cmd_complete(plans_s, "AUTH-003", Some("Rotate refresh tokens"), "");
+        let code = cmd_complete(
+            plans_s,
+            "AUTH-003",
+            Some("Rotate refresh tokens"),
+            "",
+            false,
+        );
         assert_eq!(code, 0);
 
         let auth = fs::read_to_string(plans.join("modules/auth.aps.md")).unwrap();
@@ -617,7 +707,7 @@ mod tests {
         let plans = root.join("plans");
         // AUTH-004 is Ready, not In Progress.
         assert_eq!(
-            cmd_complete(plans.to_str().unwrap(), "AUTH-004", None, ""),
+            cmd_complete(plans.to_str().unwrap(), "AUTH-004", None, "", false),
             1
         );
         fs::remove_dir_all(&root).ok();
