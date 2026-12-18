@@ -93,11 +93,6 @@ SKILL_FILES=(
   "scaffold/aps-planning/scripts/enforce-plan-update.sh"
 )
 
-COMMAND_FILES=(
-  "scaffold/commands/plan.md"
-  "scaffold/commands/plan-status.md"
-)
-
 CLI_FILES=(
   "bin/aps"
   "lib/output.sh"
@@ -908,17 +903,6 @@ install_skill() {
   chmod +x "$target/aps-planning/scripts/"*.sh
 }
 
-install_commands() {
-  local target="$1"
-  local commands_dir="$target/.claude/commands"
-
-  mkdir -p "$commands_dir"
-  for f in "${COMMAND_FILES[@]}"; do
-    local rel="${f#scaffold/commands/}"
-    download "$f" "$commands_dir/$rel"
-  done
-}
-
 install_cli() {
   local target="$1"
 
@@ -1420,9 +1404,12 @@ cmd_update_v1() {
   install_skill "$target"
   info "aps-planning/ (skill, reference, examples, hooks, scripts)"
 
-  # Commands
-  install_commands "$target"
-  info ".claude/commands/ (plan, plan-status)"
+  # Legacy Claude commands are no longer shipped (D-015/D-023, CIB-001): plan
+  # status lives in the aps-planning skill. Old copies are left for
+  # `aps migrate` to back up and remove.
+  if [[ -f "$target/.claude/commands/plan.md" || -f "$target/.claude/commands/plan-status.md" ]]; then
+    warn ".claude/commands/plan*.md are deprecated — run 'aps migrate' to back up and remove them"
+  fi
 
   # Hooks: prompt only if not already configured
   if ! has_aps_hooks "$target"; then

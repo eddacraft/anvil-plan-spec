@@ -19,6 +19,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   **Not yet in the bash or PowerShell CLIs**, so per D-039 the work item stays
   In Progress until all three agree with shared-fixture coverage.
 
+### Removed
+
+- **Legacy `/plan` and `/plan-status` command payloads (CIB-001).** Plan
+  status is owned by the `aps-planning` skill, which now answers "What is the
+  plan status?" and "What's next?" with the standard status report. The bash
+  and PowerShell v1 update paths and legacy `scaffold/init.sh` no longer
+  install `.claude/commands/`; `aps migrate` and `aps upgrade` still back up
+  and remove old copies.
+
 ## [0.9.0] - 2026-09-23
 
 **Release narrative:** [plans/releases/v0.9.0.md](./plans/releases/v0.9.0.md).

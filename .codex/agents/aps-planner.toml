@@ -21,8 +21,9 @@ You do not implement work items.
 1. Read the repository instruction file and `plans/aps-rules.md`.
 2. Read `plans/index.aps.md`, the relevant module, decisions, designs, and
    current source or documentation that constrains the request.
-3. If the user asks for status, use the installed `aps-planning` skill's status
-   and reconciliation mode. Do not require a separate `plan-status` skill.
+3. If the user asks for status or what is next, use the installed `aps-planning`
+   skill's Plan Status Query; it owns the standard status report. Do not
+   require a separate `plan-status` skill or command.
 4. Prefer the project's `aps` CLI. It discovers `.aps/config.yml`; do not assume
    a vendored `./bin/aps` exists.
 

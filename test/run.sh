@@ -173,6 +173,7 @@ APS_LOCAL="$PROJECT_ROOT" $APS init "$AGENT_DIR" --profile agent --scope small -
 [[ -f "$AGENT_DIR/.codex/agents/aps-conductor.toml" ]] || fail "codex conductor missing"
 [[ -f "$AGENT_DIR/.opencode/agents/aps-conductor.md" ]] || fail "opencode conductor missing"
 [[ -f "$AGENT_DIR/.agents/skills/aps-planning/SKILL.md" ]] || fail "grok/codex shared skill missing"
+[[ ! -e "$AGENT_DIR/.claude/commands" ]] || fail "agent init created deprecated .claude/commands/"
 if find "$AGENT_DIR/.codex" -name 'codex-config-snippet.toml' -print -quit | grep -q .; then
   fail "obsolete Codex config snippet installed"
 fi
@@ -935,6 +936,45 @@ echo "$output" | grep -q "^### core$" || fail "missing core heading"
 echo "$output" | grep -q "AUTH | In Progress" || fail "missing tagged module row"
 echo "$output" | grep -q "^### (untagged)$" || fail "missing (untagged) heading"
 echo "$output" | awk '/### \(untagged\)/{f=1} f && /MISC/{found=1} END{exit !found}' || fail "MISC not under (untagged)"
+pass
+
+# Test 56b: CIB-001 / D-015 / D-023 — plan status is owned by the aps-planning
+# skill. No init/update path ships .claude/commands/, the payload is gone, and
+# the skill carries the natural-language triggers plus the standard report.
+echo -n "Test: plan status lives in aps-planning; no Claude commands (CIB-001)... "
+[[ ! -e "$PROJECT_ROOT/scaffold/commands" ]] || fail "scaffold/commands payload still shipped"
+for f in lib/scaffold.sh lib/Scaffold.psm1 scaffold/init.sh scaffold/install scaffold/install.ps1 \
+         scaffold/update scaffold/update.ps1; do
+  grep -q 'scaffold/commands' "$PROJECT_ROOT/$f" && fail "$f still fetches scaffold/commands"
+done
+PS_SKILL="$PROJECT_ROOT/scaffold/aps-planning/SKILL.md"
+for needle in "What is the plan status?" "What's next?" "## APS Status" "**Modules:**" \
+              "### Active (Ready / In Progress)" "### Blocked" "### Recently Completed" \
+              "### Validation" "### Suggested Next"; do
+  grep -qF -- "$needle" "$PS_SKILL" || fail "aps-planning skill missing: $needle"
+done
+grep -qF 'Plan Status Query' "$PROJECT_ROOT/scaffold/agents/core/planner-core.md" \
+  || fail "planner does not defer status to the aps-planning skill"
+CMD_DIR=$(mktemp -d)
+APS_LOCAL="$PROJECT_ROOT" $APS init "$CMD_DIR" --profile solo --scope small --tools claude-code > /dev/null 2>&1 || fail "claude-code init failed"
+[[ -f "$CMD_DIR/.claude/skills/aps-planning/SKILL.md" ]] || fail "claude-code init missing aps-planning skill"
+[[ ! -e "$CMD_DIR/.claude/commands" ]] || fail "init created deprecated .claude/commands/"
+APS_LOCAL="$PROJECT_ROOT" $APS update "$CMD_DIR" > /dev/null 2>&1 || fail "update after claude-code init failed"
+[[ ! -e "$CMD_DIR/.claude/commands" ]] || fail "update created deprecated .claude/commands/"
+rm -rf "$CMD_DIR"
+# Legacy v1 update refreshes in place but never (re)installs commands.
+CMD_V1=$(mktemp -d)
+mkdir -p "$CMD_V1/plans/modules" "$CMD_V1/aps-planning"
+echo r > "$CMD_V1/plans/aps-rules.md"; echo '# Plan' > "$CMD_V1/plans/index.aps.md"
+echo s > "$CMD_V1/aps-planning/SKILL.md"
+APS_LOCAL="$PROJECT_ROOT" $APS update "$CMD_V1" < /dev/null > /dev/null 2>&1 || fail "v1 update failed"
+[[ ! -e "$CMD_V1/.claude/commands" ]] || fail "v1 update created deprecated .claude/commands/"
+rm -rf "$CMD_V1"
+# Legacy init.sh (curl bootstrap) no longer writes commands either.
+CMD_LEG=$(mktemp -d)
+bash "$PROJECT_ROOT/scaffold/init.sh" "$CMD_LEG" < /dev/null > /dev/null 2>&1 || fail "legacy init.sh failed"
+[[ ! -e "$CMD_LEG/.claude/commands" ]] || fail "legacy init.sh created .claude/commands/"
+rm -rf "$CMD_LEG"
 pass
 
 # Test 57: INSTALL-020 / D-042 — managed skill markers: bash writes the
