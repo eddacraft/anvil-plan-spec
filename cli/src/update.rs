@@ -390,6 +390,17 @@ pub fn cmd_update(start: &Path) -> i32 {
         }
         println!("  ! aps-planning/ is the v1 location — run `aps migrate` to move it");
     }
+    // CIB-001: APS no longer ships Claude slash commands; the aps-planning skill
+    // owns plan status. Update never deletes them (migrate backs up and
+    // removes), but says so, matching the bash and PowerShell updaters.
+    if ["plan.md", "plan-status.md"]
+        .iter()
+        .any(|name| root.join(".claude/commands").join(name).is_file())
+    {
+        println!(
+            "  ! .claude/commands/plan*.md are deprecated — run `aps migrate` to back up and remove them"
+        );
+    }
     if skill_roots == 0 {
         for (skill_name, files) in [
             ("aps-planning", SKILL_FILES.as_slice()),
@@ -601,6 +612,25 @@ mod tests {
                 .is_file()
         );
         assert!(!root.join(".claude").exists());
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn leaves_deprecated_claude_commands_for_migrate() {
+        // CIB-001: update warns about legacy slash commands but never deletes
+        // or rewrites them — migrate owns backup and removal.
+        let root = scratch("legacy-commands");
+        fs::create_dir_all(root.join("plans/modules")).unwrap();
+        fs::create_dir_all(root.join(".claude/commands")).unwrap();
+        fs::write(root.join(".claude/commands/plan-status.md"), "old\n").unwrap();
+
+        assert_eq!(cmd_update(&root), 0);
+
+        assert_eq!(
+            fs::read_to_string(root.join(".claude/commands/plan-status.md")).unwrap(),
+            "old\n"
+        );
+        assert!(!root.join(".claude/commands/plan.md").exists());
         fs::remove_dir_all(&root).ok();
     }
 

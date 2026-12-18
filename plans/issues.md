@@ -553,6 +553,43 @@ present and otherwise emits a visible notice instead of failing. The dead URL
 comes from anvil's own `anvil init` template; the upstream fix is tracked in
 `eddacraft/anvil-001`.
 
+### ISS-021: bash `aps migrate` exits 1 after a successful v1 migration
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | CIB        |
+
+**Context:** Found while verifying CIB-001: on a v1 layout with
+`.claude/commands/` present, bash `aps migrate <dir>` backs up and removes the
+legacy files as intended but exits 1. Reproduces on `main` before CIB-001.
+
+**Impact:** Scripts and CI that check the exit code treat a successful
+migration as a failure.
+
+---
+
+### ISS-022: Only Rust writes a managed marker for the plan-doctor skill
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | INSTALL    |
+
+**Context:** Found during CIB-001: a Rust `init --tools claude-code` writes
+`.aps-managed.json` for the `plan-doctor` skill, but the bash and PowerShell
+installers do not, although D-042 makes managed markers a three-CLI parity
+surface. Present on `main` before CIB-001.
+
+**Impact:** `aps update` cannot tell an APS-owned `plan-doctor` from a
+user-modified one on bash/PowerShell installs.
+
+---
+
 ## Questions
 
 ### Q-001: Which shared claim transport should team mode use?

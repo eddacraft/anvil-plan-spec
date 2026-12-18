@@ -1031,7 +1031,7 @@ Examples:
 function Invoke-ApsUpdate {
     <#
     .SYNOPSIS
-        Full update workflow — updates APS templates, skill, CLI, and commands.
+        Full update workflow — updates APS templates, skill, and CLI.
     #>
     param([string[]]$Arguments)
     $target = "."
@@ -1223,13 +1223,13 @@ function Update-ApsGlobal {
 
 function Show-ApsUpdateHelp {
     Write-Host @"
-aps update - Update APS templates, skill, CLI, and commands
+aps update - Update APS templates, skill, and CLI
 
 Usage:
   aps update [target-dir]
   aps update --global
 
-Updates the CLI, templates, rules, skill files, and commands without
+Updates the CLI, templates, rules, and skill files without
 touching your specs (index.aps.md, modules/*.aps.md, execution/*.actions.md).
 
 If hooks are not yet configured, prompts to install them.
