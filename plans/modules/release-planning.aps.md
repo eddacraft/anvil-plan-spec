@@ -258,7 +258,7 @@ The pattern is generic enough to extract.
   the Rust phase and is the contract the ports implement. One prerequisite:
   the pre-sweep v0.5.0 corpus that proves the closeout currently lives inline
   in `cli/src/release.rs`'s test module, and must be lifted into
-  `test/fixtures/release/` so bash, PowerShell, and Rust assert against the
+  `test/fixtures/release-*/` so bash, PowerShell, and Rust assert against the
   same bytes — the Rust side is then a path swap.
 - **Results (bash phase, 2026-12-19):** `lib/release.sh` ports all four
   subcommands to the bash CLI. Outputs, exit codes, and the files that
@@ -273,8 +273,12 @@ The pattern is generic enough to extract.
   has no `templates/`), and the parity script fails if it drifts. Porting
   surfaced one Rust bug, fixed here: with `--plans .` the index row was
   resolved against `/`, so `close` warned spuriously and skipped the index
-  status. Known non-parity, outside the tested surface: clap's argument-error
-  wording differs from bash's (same exit code 2).
+  status. Verification also found that an explicit `--date 2026-02-30` was
+  accepted and stamped as evidence; both CLIs now reject a day that does not
+  exist. Known non-parity, outside the tested surface: `--help` text and
+  clap's argument-error wording differ from bash's (same exit codes, 0 and 2).
+  Rust-phase defects found by verification and logged rather than fixed here:
+  ISS-023.
 - **Open question (blocks Complete):** D-039 lists PowerShell as a third
   implementation, but `aps.ps1` carries only `init` / `update` / `lint` —
   no `next`, `start`, `complete`, `graph`, `export`, or `audit` — and the

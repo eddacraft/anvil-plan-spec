@@ -207,6 +207,8 @@ check "error: existing record on new"     release-close none       release new 0
 check "error: not a version on new"       release-close none       release new nope "${P[@]}"
 check "error: bad --date"                 release-close none       release close 0.5.0 --date not-a-date "${P[@]}"
 check "error: impossible --date"          release-close none       release close 0.5.0 --date 2026-13-01 --apply "${P[@]}"
+check "error: nonexistent --date"         release-close none       release close 0.5.0 --date 2026-02-30 --apply "${P[@]}"
+check "leap-day --date"                   release-close none       release close 0.5.0 --date 2028-02-29 "${P[@]}"
 check "error: malformed record (close)"   release-malformed none   release close 9.9.9 "${P[@]}"
 check "error: malformed record (status)"  release-malformed none   release status "${P[@]}"
 

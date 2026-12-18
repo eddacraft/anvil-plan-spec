@@ -547,6 +547,33 @@ present and otherwise emits a visible notice instead of failing. The dead URL
 comes from anvil's own `anvil init` template; the upstream fix is tracked in
 `eddacraft/anvil-001`.
 
+### ISS-023: `aps release close` edge cases found while porting REL-005
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-19 |
+| Module     | REL        |
+| Work Item  | REL-005    |
+
+**Context:** The REL-005 bash-port verification found three behaviours shared
+by Rust and bash (so not parity gaps):
+
+1. With two federated child plans that each define a module with the same ID
+   and both have items to close, `close --apply` rewrites some files and then
+   exits 1 ("index Status cell for AUTH moved before the write"), because
+   index rows are matched by module ID.
+2. The `**Released:**` evidence line keeps trailing whitespace from the old
+   status text, which markdownlint flags (MD009).
+3. When a module's own table already says Complete but its index row does
+   not, `close` advances the items but leaves the stale index row.
+
+**Impact:** (1) leaves a partly applied closeout in a rare federated layout;
+(2) and (3) are cosmetic drift.
+
+---
+
 ## Questions
 
 ### Q-001: Which shared claim transport should team mode use?

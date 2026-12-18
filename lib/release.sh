@@ -738,6 +738,18 @@ rel_trail() {
   fi
 }
 
+# release::day_exists: 0 when a YYYY-MM-DD string (already shape-checked by
+# rel_civil_days) names a real calendar day — an explicit --date is written
+# into plans as evidence, so 2026-02-30 is rejected.
+rel_day_exists() {
+  local y=$((10#${1:0:4})) m=$((10#${1:5:2})) d=$((10#${1:8:2})) days=31
+  case $m in
+    2) if (( (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 )); then days=29; else days=28; fi ;;
+    4|6|9|11) days=30 ;;
+  esac
+  (( d <= days ))
+}
+
 # parser::parse_civil_date → REPLY = days since the epoch, or "" when invalid.
 rel_civil_days() {
   local d="$1" ys ms ds y m dd sign era yoe mp doy doe re='^[-+]?[0-9]+$'
@@ -1581,7 +1593,7 @@ rel_plan_close() {
 
   if [[ "$has_date" == true ]]; then
     rel_civil_days "$date_override"
-    if [[ -z "$REPLY" ]]; then
+    if [[ -z "$REPLY" ]] || ! rel_day_exists "$date_override"; then
       PLAN_ERR="--date $date_override is not a YYYY-MM-DD civil date"
       return 1
     fi

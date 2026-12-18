@@ -209,6 +209,28 @@ fn looks_like_sha(token: &str) -> bool {
     (7..=40).contains(&token.len()) && token.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// True when a `YYYY-MM-DD` string names a day that exists (no 2026-02-30).
+/// `parse_civil_date` only bounds the day to 1..=31, which is right for
+/// reading dates out of prose, but an explicit `--date` is written into plans
+/// as evidence, so it must be a real calendar day.
+fn day_exists(date: &str) -> bool {
+    let (Ok(y), Ok(m), Ok(d)) = (
+        date[..4].parse::<i64>(),
+        date[5..7].parse::<u32>(),
+        date[8..10].parse::<u32>(),
+    ) else {
+        return false;
+    };
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    d <= days
+}
+
 /// Every `YYYY-MM-DD` in `text`, in order.
 fn dates_in(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
@@ -1178,7 +1200,7 @@ pub fn plan_close(
 
     plan.date = match date_override {
         Some(date) => {
-            if date::parse_civil_date(date).is_none() {
+            if date::parse_civil_date(date).is_none() || !day_exists(date) {
                 return Err(format!("--date {date} is not a YYYY-MM-DD civil date"));
             }
             date.to_string()
@@ -2664,6 +2686,16 @@ mod tests {
         assert_eq!(dated.len(), 2);
         assert_eq!(cmd_release_notes(&plans_str, "0.5.0"), 0);
         fs::remove_dir_all(plans.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn explicit_dates_must_exist() {
+        assert!(day_exists("2028-02-29"));
+        assert!(!day_exists("2027-02-29"));
+        assert!(!day_exists("2026-02-30"));
+        assert!(!day_exists("2026-04-31"));
+        assert!(day_exists("2000-02-29"));
+        assert!(!day_exists("1900-02-29"));
     }
 
     // --- Table cells ---
