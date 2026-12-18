@@ -210,6 +210,7 @@ orch_normalize_status() {
   case "$raw" in
     Complete*) echo "Complete" ;;
     Done*) echo "Complete" ;;
+    Merged*) echo "Merged" ;;
     "In Progress"*) echo "In Progress" ;;
     Ready*) echo "Ready" ;;
     Proposed*) echo "Draft" ;;
@@ -447,6 +448,14 @@ orch_item_index() {
   return 1
 }
 
+# True when a work item in this (normalized) status satisfies a dependency on
+# it. Merged is the optional post-merge, pre-release state (D-049): the work is
+# integrated, so dependants may start before release closeout advances it to
+# Complete. Mirrors next::satisfies_dependency in the Rust CLI.
+orch_status_satisfies_dependency() {
+  [[ "$1" == "Complete" || "$1" == "Merged" ]]
+}
+
 orch_dependency_complete() {
   local dep="$1"
   local self_child="${2:-}"
@@ -455,7 +464,7 @@ orch_dependency_complete() {
   if [[ "$dep" == *:* ]]; then
     local idx rc=0
     idx=$(orch_resolve_ref "$dep") || rc=$?
-    [[ $rc -eq 0 && "${ORCH_ITEM_STATUSES[$idx]}" == "Complete" ]]
+    [[ $rc -eq 0 ]] && orch_status_satisfies_dependency "${ORCH_ITEM_STATUSES[$idx]}"
     return
   fi
 
@@ -470,7 +479,7 @@ orch_dependency_complete() {
     local idx rc=0
     idx=$(orch_resolve_ref "$dep" "$self_child") || rc=$?
     [[ $rc -eq 0 ]] || idx=$(orch_item_index "$dep" || true)
-    [[ -n "$idx" && "${ORCH_ITEM_STATUSES[$idx]}" == "Complete" ]]
+    [[ -n "$idx" ]] && orch_status_satisfies_dependency "${ORCH_ITEM_STATUSES[$idx]}"
     return
   fi
 
@@ -1003,8 +1012,8 @@ EOF
     "In Progress")
       already_started="true"
       ;;
-    Complete)
-      error "$resolved_id is already Complete - cannot restart"
+    Complete|Merged)
+      error "$resolved_id is already $current - cannot restart"
       return 1
       ;;
     *)
@@ -1042,6 +1051,7 @@ cmd_complete() {
   local id=""
   local learning=""
   local child_scope=""
+  local merged=false
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -1059,6 +1069,10 @@ cmd_complete() {
         strict=true
         shift
         ;;
+      --merged)
+        merged=true
+        shift
+        ;;
       --learning)
         learning="${2:-}"
         [[ -n "$learning" ]] || { error "--learning requires a value"; return 1; }
@@ -1068,7 +1082,7 @@ cmd_complete() {
         cat <<EOF
 Usage: aps complete <ID> [options]
 
-Mark an In Progress work item as Complete in its .aps.md file.
+Mark an In Progress (or Merged) work item as Complete in its .aps.md file.
 
 Arguments:
   ID    Work item ID (e.g. AUTH-003), or a cross-tree ref (e.g. core:AUTH-003)
@@ -1079,11 +1093,14 @@ Options:
   --child NAME       Scope resolution to one child plan (disambiguates a bare
                      ID that collides across child trees)
   --learning "..."   Append a learning line after Validation (ORCH D-002)
+  --merged           Stop at the optional Merged state (merged, not yet
+                     released); a later plain complete advances it
   --help             Show this help
 
-Validates that the item is In Progress before mutating the markdown.
-Stamps Status as "Complete: YYYY-MM-DD" using today's UTC date. In a federated
-tree the item is updated in its owning child module file.
+Validates that the item is In Progress (or Merged, without --merged) before
+mutating the markdown. Stamps Status as "Complete: YYYY-MM-DD" (or
+"Merged: YYYY-MM-DD") using today's UTC date. In a federated tree the item is
+updated in its owning child module file.
 EOF
         return 0
         ;;
@@ -1129,14 +1146,27 @@ EOF
   local current="${ORCH_ITEM_STATUSES[$idx]}"
   local file="${ORCH_ITEM_FILES[$idx]}"
 
+  local target="Complete"
+  [[ "$merged" == "true" ]] && target="Merged"
+
   case "$current" in
     "In Progress") ;;
+    Merged)
+      if [[ "$merged" == "true" ]]; then
+        warn "$resolved_id is already Merged (no change)"
+        return 0
+      fi
+      ;;
     Complete)
       warn "$resolved_id is already Complete (no change)"
       return 0
       ;;
     *)
-      error "$resolved_id has status '$current' - cannot complete (must be In Progress)"
+      if [[ "$merged" == "true" ]]; then
+        error "$resolved_id has status '$current' - cannot mark Merged (must be In Progress)"
+      else
+        error "$resolved_id has status '$current' - cannot complete (must be In Progress or Merged)"
+      fi
       return 1
       ;;
   esac
@@ -1147,13 +1177,13 @@ EOF
 
   local today
   today=$(orch_today)
-  orch_rewrite_status "$file" "$resolved_id" "Complete: $today" || return 1
+  orch_rewrite_status "$file" "$resolved_id" "$target: $today" || return 1
 
   if [[ -n "$learning" ]]; then
     orch_append_learning "$file" "$resolved_id" "$learning" || return 1
   fi
 
-  echo "Marked $resolved_id as Complete: $today"
+  echo "Marked $resolved_id as $target: $today"
   [[ -n "$learning" ]] && echo "Learning recorded for $resolved_id"
   echo "File: $file"
 }

@@ -34,6 +34,14 @@ pub struct WorkItem {
     pub reasoning: String,
 }
 
+/// True when a work item in this (normalized) status satisfies a dependency on
+/// it. `Merged` is the optional post-merge, pre-release state (D-049): the
+/// work is integrated, so dependants may start before the release closeout
+/// advances it to `Complete`.
+pub fn satisfies_dependency(status: &str) -> bool {
+    matches!(status, "Complete" | "Merged")
+}
+
 /// Outcome of resolving a work-item reference across a federation (MONO-003).
 pub enum RefResolution<'a> {
     Found(&'a WorkItem),
@@ -293,7 +301,7 @@ impl PlanGraph {
                 // Cross-tree ref (child:ID) — resolve within the named tree.
                 matches!(
                     self.resolve_ref(token, ""),
-                    RefResolution::Found(item) if item.status == "Complete"
+                    RefResolution::Found(item) if satisfies_dependency(&item.status)
                 )
             } else if parser::is_item_token(token) {
                 // Decision dependencies are resolved in plan text.
@@ -308,7 +316,7 @@ impl PlanGraph {
                     RefResolution::Found(item) => Some(item.status.as_str()),
                     _ => self.item_status(token),
                 };
-                status == Some("Complete")
+                status.is_some_and(satisfies_dependency)
             } else {
                 self.module_status(token, self_child) == "Complete"
             }

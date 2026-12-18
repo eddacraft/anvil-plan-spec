@@ -585,7 +585,7 @@ pub fn cmd_audit(
             continue;
         }
         match graph.items[idx].status.as_str() {
-            "Complete" => {
+            "Complete" | "Merged" => {
                 audit_complete_item(
                     &graph,
                     idx,

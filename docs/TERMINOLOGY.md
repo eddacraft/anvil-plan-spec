@@ -113,7 +113,7 @@ ADAPTER-OC-001.actions.md
 
 Source: ../modules/[module].aps.md
 Work Item: ADAPTER-OC-001 — [title]
-Status: Draft | Ready | In Progress | Complete
+Status: Draft | Ready | In Progress | Merged (optional) | Complete
 Created by: [author]
 ```
 

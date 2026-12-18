@@ -121,11 +121,18 @@ Accepted aliases (tools normalize these internally; do not rewrite your files):
 - `Proposed` → `Draft` (not yet actionable)
 - `Done` → `Complete` (terminal / compacted items)
 
-Terminal compaction may also use `Merged`, `Released`, or `Shipped`; lint treats
-them like `Complete`/`Done` for required-field exemptions.
+Optional state: `Merged` — merged to the integration branch but not yet
+released. It satisfies dependencies like `Complete`, cannot be restarted, and
+advances to `Complete` with a plain `aps complete` or at release closeout
+(`aps release close`). Set it with `aps complete <ID> --merged`, or by hand as
+`Merged: YYYY-MM-DD` (evidence such as `via PR #N` may follow). Teams that do
+not track merges separately never need it.
 
-Flow: `Draft` → `Ready` → `In Progress` → `Complete`. Only `aps start` and
-`aps complete` change status; edit manually to reset or block.
+Terminal compaction may also use `Released` or `Shipped`; lint treats them
+(and `Merged`) like `Complete`/`Done` for required-field exemptions.
+
+Flow: `Draft` → `Ready` → `In Progress` → (`Merged` →) `Complete`. Only
+`aps start` and `aps complete` change status; edit manually to reset or block.
 
 ### Optional Fields
 

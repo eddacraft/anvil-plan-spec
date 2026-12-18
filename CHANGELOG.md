@@ -16,6 +16,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Optional `Merged` work-item state (CIB-014, D-049)** — matching anvil-001's
+  lifecycle, a work item can sit at `Merged` (merged, not yet released).
+  `Merged` satisfies dependencies, cannot be restarted, and is verified by
+  `aps audit` like `Complete`. `aps complete <ID> --merged` sets it; a plain
+  `aps complete` or `aps release close` advances it to `Complete`. Rust and
+  bash agree byte-for-byte; projects that never use it see no change.
+
 - **`aps release` (REL-005, Rust phase)** — `new` scaffolds a release record
   from the template, `status` summarises a release's modules and work-item
   completion, `notes` drafts markdown from Complete items since the previous

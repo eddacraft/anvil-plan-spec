@@ -36,8 +36,10 @@ all work items with their fields:
 - **ID** (e.g., `AUTH-001`)
 - **Title**
 - **Status** (the native APS CLI currently transitions `Draft`, `Ready`,
-  `In Progress`, `Complete`, and `Blocked`; it recognises `Proposed` as `Draft`
-  and `Done` as `Complete`. This catalogue additionally follows ADR-0013:
+  `In Progress`, `Complete`, `Blocked`, and the optional `Merged` (D-049:
+  satisfies dependencies; `aps complete --merged` sets it); it recognises
+  `Proposed` as `Draft` and `Done` as `Complete`. This catalogue additionally
+  follows ADR-0013:
   `Merged` / `Released` / `Shipped` / `Released/Shipped` are post-merge
   lifecycle states — not selectable for implementation; `Merged` is interim
   and advances to `Complete` only on release or ship evidence)
@@ -246,9 +248,10 @@ surfaces over reimplementing them:
 Use `--strict` when version-pin drift must block the operation.
 
 For authorised canonical transitions, prefer `aps start <ID>` and `aps complete
-<ID>`. ADR-0013's post-merge states remain direct, evidence-backed plan
-bookkeeping until the CLI ships equivalent merge/release transitions; do not
-force them through `aps complete`.
+<ID>`. When work has merged but not yet released, `aps complete <ID> --merged`
+records the optional `Merged` state; release closeout (`aps release close`)
+or a plain `aps complete` advances it to `Complete`. Other post-merge states
+(`Released`, `Shipped`) remain direct, evidence-backed plan bookkeeping.
 
 ## Plan Creation / Modification
 
