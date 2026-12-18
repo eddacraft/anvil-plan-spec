@@ -411,7 +411,7 @@ is promoted back to the relevant module.
 
 ### CIB-010: Filter Windows key-release events in the setup picker
 
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-19
 - **Intent:** Make interactive `aps setup` navigation consume one action per
   physical keypress on Windows terminals.
 - **Expected Outcome:** The setup picker handles `KeyEventKind::Press` and
@@ -437,6 +437,11 @@ is promoted back to the relevant module.
   setup tests pass with the locked dependency graph. The required native
   Windows PowerShell/Warp smoke check remains outstanding, so this item stays
   In Progress.
+- **Results (closure, 2026-12-19):** Closed on the unit-test evidence above by
+  maintainer decision; the native Windows PowerShell/Warp smoke check was
+  **not** run. `cargo test --manifest-path cli/Cargo.toml setup` re-run on
+  2026-12-19 (pinned toolchain). Reopen via ISS-017 if a Windows user still
+  sees skipped options.
 
 ### CIB-011: Put install first and stop false "no Windows binary" failures
 
@@ -519,22 +524,77 @@ is promoted back to the relevant module.
   both arrows and the footer advertises them. All 235 Rust tests and the full
   repository suite pass; clippy and rustfmt are clean.
 
+### CIB-014: Support an optional Merged work-item state
+
+- **Status:** Complete: 2026-12-19
+- **Intent:** Let teams record work that has merged but not yet shipped, the
+  way anvil-001 does, without the CLI treating it as unknown.
+- **Expected Outcome:** A `Merged` item satisfies dependencies, cannot be
+  restarted, is verified by `aps audit` like `Complete`, and is shown as
+  `[Merged]` by `aps graph`. `aps complete <ID> --merged` moves an In
+  Progress item to `Merged: <date>`; a plain `aps complete` (or `aps release
+  close`) advances it to `Complete`. Rust and bash behave identically.
+- **Validation:** `cargo test --manifest-path cli/Cargo.toml`;
+  `bash test/orchestrate.sh`; `bash test/cli-parity.sh` (merged lifecycle leg)
+- **Identified From:** User request 2026-12-19 to match anvil-001's lifecycle,
+  where items sit at `Merged YYYY-MM-DD via PR #N` until a release advances
+  them, and APS orchestration reported them as `Unknown` — blocking every
+  dependant.
+- **Files:** `cli/src/{parser,next,orchestrate,audit,main}.rs`,
+  `lib/orchestrate.sh`, `lib/audit.sh`, `test/fixtures/merged/`,
+  `plans/aps-rules.md`, `docs/usage.md`
+- **Confidence:** high
+- **Dependencies:** none
+- **Results:** `normalize_status` now maps `Merged…` to `Merged` in both
+  CLIs, and one shared predicate (`satisfies_dependency` /
+  `orch_status_satisfies_dependency`) accepts `Complete` or `Merged`. A new
+  `test/fixtures/merged/` tree drives Rust unit tests, bash assertions, and a
+  ten-step bash-vs-Rust lifecycle leg in `cli-parity.sh` that compares output,
+  exit code, and the rewritten module file after every step. `--merged`
+  never demotes: on a `Complete` item it is a no-op warning. Lint was already
+  three-way and needed no change; recorded as index D-049.
+
+### CIB-016: Read terminal header suffixes in orchestration
+
+- **Status:** Draft
+- **Intent:** Make `aps next` / `start` / `graph` read a compacted item's
+  header suffix the way lint and `aps release` already do.
+- **Expected Outcome:** An item with no `- **Status:**` field whose header ends
+  `— Done`, `— Merged …`, `— Released`, or `— Shipped` is treated as that
+  state by orchestration (Done → Complete, Merged → Merged), so it is never
+  offered by `aps next`, cannot be restarted, and unblocks its dependants. Rust
+  and bash agree.
+- **Validation:** Rust unit test plus a `cli-parity.sh` leg over a fixture
+  with suffix-only compacted items.
+- **Identified From:** CIB-014 verification 2026-12-19: `next.rs` and
+  `orchestrate.sh` infer a status from the header only when it contains
+  `Complete`, so `### X-001: Title — Merged 2026-12-01 via PR #9` reads as
+  Ready. Pre-existing for `— Done` too; lint's `header_terminal_suffix`
+  already recognises all five words.
+- **Files:** `cli/src/next.rs`, `lib/orchestrate.sh`
+- **Confidence:** medium
+- **Dependencies:** CIB-014
+- **Notes:** Decide whether `Released` / `Shipped` normalise to `Complete`
+  or to the release-closeout bucket before implementing.
+
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 11/13 work items Complete
+- **Progress:** 13/15 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 remains Draft and isolated in its own worktree. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
   parity) completed on 2026-09-12. CIB-007 (version surface on the fallback
   CLIs) completed on 2026-09-29. CIB-008 (release-rule hardening plus residual
   lint divergences) completed on 2026-09-29. CIB-009 (local Rust toolchain
-  drifting from CI's) completed on 2026-12-19 with an exact toolchain pin. CIB-010 records the Windows setup picker
-  consuming key-release events as duplicate navigation and is In Progress.
+  drifting from CI's) completed on 2026-12-19 with an exact toolchain pin. CIB-010 (Windows setup picker
+  consuming key-release events) completed on 2026-12-19 on unit-test evidence.
   CIB-011 (README install placement plus false "no Windows binary" installer
   failures) completed on 2026-09-18. CIB-012 (accessible eddacraft-tui 0.5.3
   adoption) completed on 2026-09-18. CIB-013 (anvil-style Left/Right setup step
-  navigation) completed on 2026-09-18.
+  navigation) completed on 2026-09-18. CIB-014 (optional `Merged` work-item
+  state, D-049) completed on 2026-12-19; its verification found CIB-016
+  (orchestration ignores terminal header suffixes), now Draft.
 
 ## Decisions
 

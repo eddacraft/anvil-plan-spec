@@ -468,13 +468,13 @@ disagreement (CIB D-009).
 
 ### ISS-017: Windows setup picker handles key-release events as navigation
 
-| Field      | Value      |
-| ---------- | ---------- |
-| Status     | Open       |
-| Severity   | Medium     |
-| Discovered | 2026-09-18 |
-| Module     | CIB        |
-| Work Item  | CIB-010    |
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-19) |
+| Severity   | Medium              |
+| Discovered | 2026-09-18          |
+| Module     | CIB                 |
+| Work Item  | CIB-010             |
 
 **Context:** A Windows user running PowerShell in Warp reported that arrow-key
 navigation in the interactive `aps setup` picker repeatedly skipped options.
@@ -494,6 +494,10 @@ boundary, and regression coverage proves that one Press/Repeat/Release sequence
 produces exactly one navigation action. The automated setup suite passes; the
 native Windows PowerShell/Warp smoke check is still required before closing the
 issue.
+
+**Resolution (CIB-010):** The setup picker filters to key presses, pinned by a
+Press/Repeat/Release regression test. Closed on that unit-test evidence by
+maintainer decision; the native Warp smoke check was not run.
 
 **Tracking:** [CIB-010](./modules/continuous-improvement-backlog.aps.md)
 

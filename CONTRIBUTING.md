@@ -73,11 +73,6 @@ Current public-only contribution candidates:
   make the Rust tests consume those exact bytes. Preserve dry-run non-mutation,
   apply idempotence, lifecycle guards, and existing output. Keep this separate
   from the bash/PowerShell ports; do not use live plan files as mutation fixtures.
-- **CIB-010 Windows verification:** on native Windows PowerShell in Warp, build
-  the current CLI, run interactive `aps setup` in a disposable directory, and
-  record whether one arrow press moves one option and holding/releasing keys
-  causes no duplicate navigation. Include commit, Windows, Warp, and PowerShell
-  versions. Unit tests alone do not close this manual gate.
 
 These slices need only this public checkout and public dependencies; no private
 consumer repository, publishing token, or production service is required.
@@ -141,7 +136,6 @@ PowerShell 7; this is not a promise that every fallback script supports 5.1.
 If local policy blocks a reviewed .ps1 test, report it and rely on CI rather
 than changing policy. The bash shell suite and cross-CLI bash harness run in
 Unix CI; Windows contributors need not install WSL to submit a change.
-Native Windows/Warp CIB-010 manual verification remains a separate gate.
 
 #### macOS or Linux
 
@@ -159,8 +153,7 @@ APS_RUST_BIN=cli/target/debug/aps ./test/cli-parity.sh
 ```
 
 For the REL-005 slice, use `cargo test --manifest-path cli/Cargo.toml --locked
-release::tests` as the focused check. For CIB-010, use `cargo test
---manifest-path cli/Cargo.toml --locked setup` and the native manual check.
+release::tests` as the focused check.
 With PowerShell installed, also run `pwsh -NoProfile -File test/ps-parity.ps1`.
 The parity harness skips its PowerShell leg when `pwsh` is absent; the shell
 suite skips MCP tests without MCP dependencies. Report skips explicitly, not
