@@ -2,7 +2,7 @@
 
 | ID  | Type      | Owner  | Priority | Status      |
 | --- | --------- | ------ | -------- | ----------- |
-| REL | Conductor | @aneki | medium   | In Progress |
+| REL | Conductor | @aneki | medium   | Complete    |
 
 **Last reviewed:** 2026-12-19
 
