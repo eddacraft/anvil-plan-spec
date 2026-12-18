@@ -106,6 +106,7 @@ FIXTURES=(
   "release-hardening/plans"
   "lint-order/plans"
   "routing/plans"
+  "merged/plans"
 )
 
 # Compare full text, including file groups, valid files, and counts. Comparing
@@ -190,7 +191,7 @@ echo ""
 # Export parity (INTEGRATIONS-002): `aps export` must be byte-identical
 # between bash and Rust — exit code included. (No PowerShell surface,
 # matching the next/rollup precedent.)
-EXPORT_FIXTURES=("valid" "monorepo/plans" "pkgnext/plans" "orchestrate/plans")
+EXPORT_FIXTURES=("valid" "monorepo/plans" "pkgnext/plans" "orchestrate/plans" "merged/plans")
 for fx in "${EXPORT_FIXTURES[@]}"; do
   target="$SCRIPT_DIR/fixtures/$fx"
   b=$("$BASH_APS" export --plans "$target" 2>&1); brc=$?
@@ -203,6 +204,52 @@ for fx in "${EXPORT_FIXTURES[@]}"; do
     fail=1
   fi
 done
+
+echo ""
+
+# Merged lifecycle parity (D-049): the optional Merged state must read and
+# write identically in bash and Rust — next/graph over a Merged dependency,
+# then complete --merged, the no-op re-mark, start on the unblocked dependant,
+# and the Merged → Complete promotion, comparing output, exit code, and the
+# resulting module file at every step. (No PowerShell surface, matching the
+# next/rollup precedent.)
+MERGED_TMP="$(mktemp -d)"
+# Each step cd's into its copy, so pin a relative APS_RUST_BIN (as CI passes)
+# to an absolute path first.
+MERGED_RUST="$(cd "$(dirname "$RUST_APS")" && pwd)/$(basename "$RUST_APS")"
+cp -R "$SCRIPT_DIR/fixtures/merged" "$MERGED_TMP/bash"
+cp -R "$SCRIPT_DIR/fixtures/merged" "$MERGED_TMP/rust"
+merged_steps=(
+  "next"
+  "graph"
+  "start MRG-001"
+  "start MRG-004"
+  "complete MRG-002 --merged"
+  "complete MRG-003 --merged"
+  "complete MRG-003 --merged"
+  "start MRG-004"
+  "complete MRG-003"
+  "complete MRG-003 --merged"
+)
+for step in "${merged_steps[@]}"; do
+  read -r -a step_args <<<"$step"
+  b=$(cd "$MERGED_TMP/bash" && "$BASH_APS" "${step_args[@]}" --plans plans 2>&1); brc=$?
+  r=$(cd "$MERGED_TMP/rust" && "$MERGED_RUST" "${step_args[@]}" --plans plans 2>&1); rrc=$?
+  bf=$(cat "$MERGED_TMP/bash/plans/modules/merged.aps.md")
+  rf=$(cat "$MERGED_TMP/rust/plans/modules/merged.aps.md")
+  # Context packages land under each copy's own .aps/; the paths differ only
+  # by the temp-copy directory name, so normalise that before comparing.
+  r=${r//"$MERGED_TMP/rust"/"$MERGED_TMP/bash"}
+  if [[ "$b" == "$r" && $brc -eq $rrc && "$bf" == "$rf" ]]; then
+    echo -e "${GREEN}OK${NC} merged: $step (rc=$brc)"
+  else
+    echo -e "${RED}DIVERGE${NC} merged: $step bash vs Rust (rc $brc vs $rrc):"
+    diff <(printf '%s\n' "$b") <(printf '%s\n' "$r") | sed 's/^/    /' | head -10
+    diff <(printf '%s\n' "$bf") <(printf '%s\n' "$rf") | sed 's/^/    /' | head -10
+    fail=1
+  fi
+done
+rm -rf "$MERGED_TMP"
 
 echo ""
 
