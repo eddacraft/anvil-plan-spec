@@ -106,6 +106,7 @@ FIXTURES=(
   "release-hardening/plans"
   "lint-order/plans"
   "routing/plans"
+  "link-root/plans"
 )
 
 # Compare full text, including file groups, valid files, and counts. Comparing

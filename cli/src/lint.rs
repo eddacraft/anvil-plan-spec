@@ -515,6 +515,9 @@ fn check_w006_conductor_index(report: &mut LintReport, plan: &PlanFile) {
             if !target.ends_with(".aps.md") {
                 continue;
             }
+            if link_escapes_root(&target) {
+                continue; // outside the plan root → W019 reports it
+            }
             let path = dir.join(&target);
             let Ok(module) = PlanFile::load(&path.to_string_lossy()) else {
                 continue; // missing file → W019 already covers it
@@ -614,7 +617,15 @@ fn check_w019_module_links(report: &mut LintReport, plan: &PlanFile) {
                 continue;
             }
 
-            if !dir.join(target).exists() {
+            if link_escapes_root(target) {
+                report.add(
+                    &plan.path,
+                    Severity::Warning,
+                    "W019",
+                    format!("Module link target outside plan root: {target}"),
+                    Some(index + 1),
+                );
+            } else if !dir.join(target).exists() {
                 report.add(
                     &plan.path,
                     Severity::Warning,
@@ -625,6 +636,31 @@ fn check_w019_module_links(report: &mut LintReport, plan: &PlanFile) {
             }
         }
     }
+}
+
+/// True when a module link target leaves the directory that holds the index
+/// (ISS-002): an absolute path, or a relative path whose `..` segments climb
+/// above it. Resolved lexically — no filesystem access — so the check is not an
+/// existence oracle for out-of-tree paths and does not depend on symlinks or
+/// the platform's path canonicalisation. Both `/` and `\\` separate segments.
+pub(crate) fn link_escapes_root(target: &str) -> bool {
+    if target.starts_with(['/', '\\']) {
+        return true;
+    }
+    let mut depth: i64 = 0;
+    for segment in target.split(['/', '\\']) {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                depth -= 1;
+                if depth < 0 {
+                    return true;
+                }
+            }
+            _ => depth += 1,
+        }
+    }
+    false
 }
 
 /// `^[A-Za-z][A-Za-z0-9+.-]*:`
@@ -1822,6 +1858,29 @@ pub fn cmd_lint(target: &str, json: bool) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn link_escapes_root_is_lexical() {
+        for inside in [
+            "./modules/a.aps.md",
+            "modules/a.aps.md",
+            "./modules/../modules/a.aps.md",
+            "modules\\a.aps.md",
+            ".",
+        ] {
+            assert!(!link_escapes_root(inside), "{inside} should stay inside");
+        }
+        for outside in [
+            "../a.aps.md",
+            "./modules/../../plans/a.aps.md",
+            "/etc/hostname",
+            "\\server\\share",
+            "..\\a.aps.md",
+            "modules/../..",
+        ] {
+            assert!(link_escapes_root(outside), "{outside} should escape");
+        }
+    }
 
     fn lint_text(path: &str, text: &str) -> LintReport {
         let mut report = LintReport::default();

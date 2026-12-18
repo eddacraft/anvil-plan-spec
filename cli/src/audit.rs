@@ -226,7 +226,14 @@ fn index_link_findings(plan_root: &Path) -> Vec<Finding> {
             if target.is_empty() {
                 continue;
             }
-            if !plan_root.join(&target).exists() {
+            if crate::lint::link_escapes_root(&target) {
+                findings.push(Finding {
+                    code: "A004",
+                    item: "index".to_string(),
+                    module: "-".to_string(),
+                    detail: format!("outside-root: {target} (line {})", i + 1),
+                });
+            } else if !plan_root.join(&target).exists() {
                 findings.push(Finding {
                     code: "A004",
                     item: "index".to_string(),

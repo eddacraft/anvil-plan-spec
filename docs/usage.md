@@ -110,7 +110,7 @@ Files ending in `.aps.md` keep their normal APS validation rules.
 | W013 | Issues         | Question ID does not match `Q-NNN` format or uses wrong casing                                                          |
 | W017 | Module         | Active module (`Ready` / `In Progress`) has no `**Last reviewed:**` field, or it is older than `APS_STALE_DAYS` (60)    |
 | W018 | Work Item      | Complete item has no `**Validation:**` field inside a still-active module — completion cannot be audited                |
-| W019 | Index          | Link in `## Modules` points to a non-existent file (warning so seed plans stay clean; `aps audit` gates it as A004)     |
+| W019 | Index          | Link in `## Modules` points to a non-existent file, or leaves the plan root (warning; `aps audit` gates it as A004)    |
 | W020 | Index          | Work-item ID defined in more than one child tree of a federated (nested-plans) monorepo — collisions make `<name>:<ID>` cross-tree references ambiguous (warning; each child tree stays independently valid) |
 | W021 | Index          | Module ID defined in more than one child tree of a federated monorepo — a warning because IDs remain bare per tree, but orchestration resolves each status within its owning child |
 | W022 | Module         | A `Packages:` scope tag (metadata-table column or work-item field) that resolves to no workspace directory — checked as given plus `packages/<entry>` and `apps/<entry>`; silent unless the workspace has a `packages/` or `apps/` directory (tagged monorepo tier, see [docs/monorepo.md](./monorepo.md)) |
@@ -338,7 +338,7 @@ Findings: 4 (23 items audited)
 | A001 | Overstated — `Complete` item whose `Validation` command fails        |
 | A002 | Understated — `Draft` item whose `Files` already exist with content  |
 | A003 | Stale — `Ready` item in a module with no recent `**Last reviewed:**` |
-| A004 | Broken link — index `## Modules` link points to a non-existent file  |
+| A004 | Broken link — index `## Modules` link points to a non-existent file, or outside the plan root (`outside-root:`) |
 
 Options: `--json` for machine-readable output, `--no-run` to skip executing
 validation commands (verification reports `PARTIAL`; no A001 findings),

@@ -215,7 +215,9 @@ audit_index_links() {
     [[ "$target" =~ ^[A-Za-z][A-Za-z0-9+.-]*: ]] && continue
     target="${target%%#*}"
     [[ -n "$target" ]] || continue
-    if [[ ! -e "$dir/$target" ]]; then
+    if aps_link_escapes_root "$target"; then
+      audit_add_finding "A004" "index" "-" "outside-root: $target (line $line_num)"
+    elif [[ ! -e "$dir/$target" ]]; then
       audit_add_finding "A004" "index" "-" "broken-link: $target (line $line_num)"
     fi
   done < <(awk '

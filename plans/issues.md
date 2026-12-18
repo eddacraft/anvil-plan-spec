@@ -40,10 +40,11 @@ three-way parity verified bash = Rust = PowerShell.
 
 | Field      | Value       |
 | ---------- | ----------- |
-| Status     | Open        |
+| Status     | Closed (2026-12-19) |
 | Severity   | Low         |
 | Discovered | DOGFOOD-002 |
 | Module     | VAL         |
+| Work Item  | CIB-015     |
 
 **Context:** W019 / A004 existence checks resolve `../`-style link targets
 without confining them to the plan root, so an out-of-tree file that exists
@@ -54,6 +55,15 @@ bash + PowerShell engines.
 
 **Impact:** Semantically invalid index links pass; minor information
 disclosure in shared CI logs.
+
+**Resolution (CIB-015):** Module links are confined to the directory holding
+the index in all three CLIs and in `aps audit` (Rust and bash). The check is
+lexical rather than `realpath`-based: an absolute target, or one whose `..`
+segments climb above the root (`/` or `\` separators), is reported as
+"outside plan root" without touching the filesystem, so out-of-tree paths are
+never probed and the result does not depend on symlinks or platform path
+rules. W006 skips such targets. Pinned by `test/fixtures/link-root/` in the
+cross-CLI parity corpus and a Rust unit test.
 
 ---
 

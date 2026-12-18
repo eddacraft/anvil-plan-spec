@@ -511,10 +511,35 @@ is promoted back to the relevant module.
   both arrows and the footer advertises them. All 235 Rust tests and the full
   repository suite pass; clippy and rustfmt are clean.
 
+### CIB-015: Confine index module links to the plan root
+
+- **Status:** Complete: 2026-12-19
+- **Intent:** Stop `## Modules` links that leave the plan tree from passing as
+  valid modules, and stop lint from probing arbitrary paths.
+- **Expected Outcome:** W019 reports `Module link target outside plan root`
+  for absolute targets and `..` climbs above the index directory, without
+  checking whether they exist; A004 reports `outside-root:` likewise. Rust,
+  bash, and PowerShell agree.
+- **Validation:** `cargo test --manifest-path cli/Cargo.toml link_escapes_root`;
+  `bash test/cli-parity.sh` (`link-root/plans` fixture)
+- **Identified in:** ISS-002
+- **Files:** `cli/src/lint.rs`, `cli/src/audit.rs`, `lib/rules/common.sh`,
+  `lib/rules/index.sh`, `lib/rules/Index.psm1`, `lib/audit.sh`,
+  `test/fixtures/link-root/`
+- **Confidence:** high
+- **Dependencies:** none
+- **Results:** One lexical helper per CLI (`link_escapes_root`,
+  `aps_link_escapes_root`, `Test-ApsLinkEscapesRoot`) accepts `/` and `\`
+  separators and treats a leading separator as absolute. ISS-002 proposed
+  `realpath`; lexical confinement was chosen instead because it never touches
+  the filesystem for an out-of-tree path (the disclosure concern) and behaves
+  identically on every platform. The bash helper splits with `read`, not word
+  splitting, so segments are never globbed.
+
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 10/13 work items Complete
+- **Progress:** 11/14 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 remains Draft and isolated in its own worktree. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -526,7 +551,8 @@ is promoted back to the relevant module.
   CIB-011 (README install placement plus false "no Windows binary" installer
   failures) completed on 2026-09-18. CIB-012 (accessible eddacraft-tui 0.5.3
   adoption) completed on 2026-09-18. CIB-013 (anvil-style Left/Right setup step
-  navigation) completed on 2026-09-18.
+  navigation) completed on 2026-09-18. CIB-015 (index module links confined
+  to the plan root, ISS-002) completed on 2026-12-19.
 
 ## Decisions
 
