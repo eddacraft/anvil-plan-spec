@@ -553,6 +553,7 @@ pub fn normalize_status(raw: &str, fallback: &str) -> String {
     const ALIASES: &[(&str, &str)] = &[
         ("Complete", "Complete"),
         ("Done", "Complete"),
+        ("Merged", "Merged"),
         ("In Progress", "In Progress"),
         ("Ready", "Ready"),
         ("Proposed", "Draft"),
@@ -928,6 +929,11 @@ mod tests {
         assert_eq!(normalize_status("Done 2026-04-26", "Ready"), "Complete");
         assert_eq!(normalize_status("— Complete", "Ready"), "Complete");
         assert_eq!(normalize_status("— Done", "Ready"), "Complete");
+        assert_eq!(
+            normalize_status("Merged: 2026-12-01 via PR #5", "Ready"),
+            "Merged"
+        );
+        assert_eq!(normalize_status("Released", "Ready"), "Unknown");
         assert_eq!(normalize_status("Proposed", "Ready"), "Draft");
         assert_eq!(normalize_status("In Progress", "Ready"), "In Progress");
         assert_eq!(normalize_status("", "Draft"), "Draft");

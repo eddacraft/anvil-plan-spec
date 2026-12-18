@@ -161,13 +161,16 @@ enum Command {
         #[arg(long, value_name = "NAME")]
         child: Option<String>,
     },
-    /// Mark an In Progress work item as Complete
+    /// Mark an In Progress (or Merged) work item as Complete
     Complete {
         /// Work item ID (e.g. AUTH-003) or cross-tree ref (e.g. core:AUTH-003)
         id: String,
         /// Append a learning line after Validation (ORCH D-002)
         #[arg(long, value_name = "TEXT")]
         learning: Option<String>,
+        /// Stop at the optional Merged state (merged, not yet released)
+        #[arg(long)]
+        merged: bool,
         /// Plan root directory (default: plans)
         #[arg(long, value_name = "DIR")]
         plans: Option<String>,
@@ -425,6 +428,7 @@ fn main() {
         Some(Command::Complete {
             id,
             learning,
+            merged,
             plans,
             child,
         }) => {
@@ -434,6 +438,7 @@ fn main() {
                 &id,
                 learning.as_deref(),
                 child.as_deref().unwrap_or(""),
+                merged,
             ));
         }
         Some(Command::Graph {

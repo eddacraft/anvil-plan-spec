@@ -23,7 +23,7 @@ aps migrate [dir]           # Move a project onto the global binary (remove vend
 aps lint [file|dir]         # Validate APS documents
 aps next [module]           # Show the next ready work item
 aps start <ID>              # Mark a Ready work item as In Progress
-aps complete <ID>           # Mark an In Progress work item as Complete
+aps complete <ID>           # Mark an In Progress work item as Complete (--merged: Merged)
 aps graph [module]          # Show work items + dependency arrows
 aps rollup                  # Roll-up table for a federated (nested) parent
 aps audit [module]          # Audit plan state against reality
@@ -176,8 +176,9 @@ Markdown stays the single source of truth — there's no separate database.
 
 ```text
 Draft ──→ Ready ──→ In Progress ──→ Complete
-              ↑           │
-              └───────────┘  (reset only by manual edit)
+              ↑           │    │            ↑
+              └───────────┘    └─→ Merged ──┘  (optional)
+             (reset only by manual edit)
 ```
 
 **Canonical status vocabulary:** `Draft`, `Ready`, `In Progress`, `Complete`,
@@ -190,6 +191,14 @@ Draft ──→ Ready ──→ In Progress ──→ Complete
 | `Proposed` | `Draft`   | anvil-001 and other adopters               |
 | `Done`     | `Complete`| Terminal / compacted items                 |
 
+**Optional `Merged` state** (D-049): the work is merged to the integration
+branch but not yet released. Orchestration treats a `Merged` item as done for
+dependency checks, `aps start` refuses to restart it, and `aps audit` verifies
+it like a `Complete` item. `aps complete <ID> --merged` sets it; a plain
+`aps complete` (or `aps release close` after the release ships) advances it to
+`Complete`. Projects that do not distinguish merge from completion can ignore
+it entirely.
+
 Lint also treats `Merged`, `Released`, and `Shipped` as terminal completion
 states (see work-item compaction). Orchestration maps `Done` to `Complete` for
 dependency checks; `Proposed` maps to `Draft` (module not actionable until
@@ -198,8 +207,8 @@ dependency checks; `Proposed` maps to `Draft` (module not actionable until
 | Command        | Transition enforced                                     |
 | -------------- | ------------------------------------------------------- |
 | `aps next`     | None — read-only                                        |
-| `aps start`    | Ready → In Progress (all dependencies must be Complete) |
-| `aps complete` | In Progress → Complete                                  |
+| `aps start`    | Ready → In Progress (dependencies Complete or Merged)   |
+| `aps complete` | In Progress or Merged → Complete; `--merged`: In Progress → Merged |
 | `aps graph`    | None — read-only                                        |
 | `aps audit`    | None — read-only (but executes Validation commands)     |
 
@@ -271,7 +280,7 @@ On success it:
   The directory is gitignored by default — regenerated on each `start`.
 
 Running `aps start` on an item that's already `In Progress` is a no-op warning,
-not an error. Running it on a `Complete` item is rejected.
+not an error. Running it on a `Complete` or `Merged` item is rejected.
 
 ### `aps complete <ID>` — close out a work item
 
@@ -285,8 +294,18 @@ Marked AUTH-003 as Complete: 2026-05-12
 Learning recorded for AUTH-003
 ```
 
-`complete` requires the item to be `In Progress`. It stamps Status as
-`Complete: <UTC date>`. With `--learning "..."` it inserts a `- **Learning:**`
+`complete` requires the item to be `In Progress` (or `Merged`). It stamps
+Status as `Complete: <UTC date>`.
+
+To record that work has merged but not yet shipped, use `--merged`:
+
+```bash
+$ aps complete AUTH-003 --merged
+Marked AUTH-003 as Merged: 2026-05-12
+```
+
+`--merged` only moves an `In Progress` item; re-running it on a `Merged` or
+`Complete` item is a no-op warning and never demotes. With `--learning "..."` it inserts a `- **Learning:**`
 line immediately after `- **Validation:**` (per ORCH D-002). Learnings travel
 with the work item — they show up in dependency learnings for downstream items
 when those items `start`.

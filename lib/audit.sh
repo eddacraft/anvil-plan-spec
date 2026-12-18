@@ -428,7 +428,7 @@ EOF
     orch_item_matches_module "$i" "$module_filter" || continue
 
     case "${ORCH_ITEM_STATUSES[$i]}" in
-      Complete)
+      Complete|Merged)
         audit_complete_item "$i" "$run_validation" "$timeout_secs"
         ((audited++)) || true
         ;;
