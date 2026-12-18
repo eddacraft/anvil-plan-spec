@@ -6,7 +6,7 @@
 | --- | ------ | -------- | ------ |
 | CLI | @aneki | high     | In Progress |
 
-**Last reviewed:** 2026-09-23
+**Last reviewed:** 2026-12-19
 
 ## Purpose
 

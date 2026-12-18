@@ -253,3 +253,30 @@ get_line_number() {
   local pattern="$2"
   grep -n "$pattern" "$file" 2>/dev/null | head -1 | cut -d: -f1
 }
+
+# True when a module link target leaves the directory holding the index
+# (ISS-002): an absolute path, or a relative path whose .. segments climb above
+# it. Resolved lexically — no filesystem access — so the check is not an
+# existence oracle for out-of-tree paths. Both / and \ separate segments.
+# Mirrors link_escapes_root in cli/src/lint.rs.
+aps_link_escapes_root() {
+  local target="$1"
+  [[ "$target" == /* || "$target" == \\* ]] && return 0
+  local depth=0 segment
+  local -a segments=()
+  # read (not word splitting) so a segment such as * is never globbed. The IFS
+  # backslash is intended: it is a path separator here.
+  # shellcheck disable=SC2141
+  IFS=$'/\\' read -r -a segments <<<"$target"
+  for segment in "${segments[@]}"; do
+    case "$segment" in
+      ""|.) ;;
+      ..)
+        depth=$((depth - 1))
+        (( depth < 0 )) && return 0
+        ;;
+      *) depth=$((depth + 1)) ;;
+    esac
+  done
+  return 1
+}

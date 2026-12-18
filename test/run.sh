@@ -642,6 +642,36 @@ for kw in 'crates.io' 'Scoop' 'binstall'; do
 done
 pass
 
+# Test 39a: one pinned Rust toolchain for local, CI, and release builds (CIB-009 / ISS-016)
+echo -n "Test: Rust toolchain pin agrees across rust-toolchain.toml and workflows... "
+PIN=$(sed -nE 's/^channel = "([^"]+)"/\1/p' "$PROJECT_ROOT/rust-toolchain.toml")
+[[ "$PIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "rust-toolchain.toml must pin an exact version (got: ${PIN:-none})"
+for wf in "$PROJECT_ROOT/.github/workflows/ci.yml" "$PROJECT_ROOT/.github/workflows/release.yml"; do
+  # Every toolchain step must use @master with an explicit toolchain input, and
+  # every toolchain input (quoted or not) must equal the pin.
+  steps=$(grep -cE 'uses: dtolnay/rust-toolchain@' "$wf" || true)
+  master=$(grep -cE 'uses: dtolnay/rust-toolchain@master[[:space:]]*$' "$wf" || true)
+  pinned=$(grep -cE "^[[:space:]]+toolchain: \"?$PIN\"?([[:space:]]|$)" "$wf" || true)
+  inputs=$(grep -cE '^[[:space:]]+toolchain:' "$wf" || true)
+  [[ "$steps" -gt 0 && "$steps" == "$master" ]] || fail "$(basename "$wf"): $master of $steps toolchain steps use @master"
+  [[ "$inputs" == "$steps" && "$pinned" == "$steps" ]] || fail "$(basename "$wf"): $pinned of $steps toolchain steps pin $PIN ($inputs inputs)"
+done
+pass
+
+# Test 39c: index module links are confined to the plan root (CIB-015 / ISS-002)
+echo -n "Test: module links outside the plan root are reported, never opened... "
+LR="$PROJECT_ROOT/test/fixtures/link-root/plans"
+out=$($APS lint "$LR" 2>&1 || true)
+for t in '../outside.aps.md' './modules/../../plans/modules/inside.aps.md' '/etc/hostname'; do
+  grep -qF "W019: Module link target outside plan root: $t" <<<"$out" || fail "W019 outside-root missing for $t"
+done
+grep -qF 'W019: Module link target not found: ./modules/missing.aps.md' <<<"$out" || fail "W019 not-found regressed"
+! grep -q 'W006' <<<"$out" || fail "W006 opened an outside-root conductor link"
+out=$($APS audit --no-run --plans "$LR" 2>&1 || true)
+grep -qF 'A004  index        outside-root: ../outside.aps.md (line 22)' <<<"$out" || fail "A004 outside-root wording"
+grep -qF 'A004  index        broken-link: ./modules/missing.aps.md' <<<"$out" || fail "A004 broken-link wording"
+pass
+
 # Test 39b: aps update --global never overwrites a native binary with the bash CLI (CLI-003)
 echo -n "Test: update --global preserves a native binary... "
 $APS update --help 2>&1 | grep -q -- '--global' || fail "bash aps update --help missing --global"
