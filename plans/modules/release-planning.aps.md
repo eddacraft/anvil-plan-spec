@@ -253,17 +253,10 @@ The pattern is generic enough to extract.
   absent. Module resolution also required markdown links to module plans inside
   `## What Ships`; the v0.9.0 record was updated to use them, which the
   template already specified.
-- **Parity debt (blocks Complete):** D-039 requires the bash and PowerShell
-  CLIs to carry the same surface before this item is `Complete`. Only the Rust
-  phase has landed, so the item stays In Progress; phasing is allowed by the
-  Notes above, shipping one-CLI-only is not. A handover spec covering exact
-  flags, output strings byte-for-byte, exit codes, version-ordering rules,
-  lifecycle-bucket classification, and the write order was produced alongside
-  the Rust phase and is the contract the ports implement. One prerequisite:
-  the pre-sweep v0.5.0 corpus that proves the closeout currently lives inline
-  in `cli/src/release.rs`'s test module, and must be lifted into
-  `test/fixtures/release-*/` so bash, PowerShell, and Rust assert against the
-  same bytes — the Rust side is then a path swap.
+- **Parity (D-039, retired 2026-12-19):** the Rust phase landed first; the
+  bash and PowerShell phases below closed the parity debt, with the shared
+  `test/fixtures/release-*/` corpus lifted out of `cli/src/release.rs` so all
+  three CLIs assert against the same bytes.
 - **Results (bash phase, 2026-12-19):** `lib/release.sh` ports all four
   subcommands to the bash CLI. Outputs, exit codes, and the files that
   `close --apply` and `new` write are byte-identical to Rust across 61 cases
