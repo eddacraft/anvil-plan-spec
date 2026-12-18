@@ -1176,5 +1176,81 @@ crate_ver=$(awk -F'"' '/^version = / {print $2; exit}' "$PROJECT_ROOT/cli/Cargo.
 [[ "$ver" == "aps $crate_ver" ]] || fail "bash --version ($ver) != crate ($crate_ver)"
 pass
 
+# Test 63: REL-005 / D-039 — bash `aps release` (new / status / notes / close).
+# Behaviour checks on the shared pre-sweep v0.5.0 corpus (the same bytes the
+# Rust tests read), then the byte-for-byte Rust-vs-bash harness
+# (test/release-parity.sh) when a built Rust binary is present; CI runs it in
+# the cli-parity job, which builds the binary.
+echo -n "Test: aps release closes out the v0.5.0 corpus (bash)... "
+REL_TMP=$(mktemp -d)
+cp -R "$SCRIPT_DIR/fixtures/release-close/plans" "$REL_TMP/plans"
+grep -qF 'source "$LIB_DIR/release.sh"' "$PROJECT_ROOT/bin/aps" || fail "bin/aps does not source lib/release.sh"
+for manifest in lib/scaffold.sh scaffold/init.sh scaffold/install scaffold/update scaffold/update.ps1; do
+  grep -qF 'lib/release.sh' "$PROJECT_ROOT/$manifest" || fail "$manifest manifest missing lib/release.sh"
+done
+output=$(cd "$REL_TMP" && $APS release status 0.5.0 --plans plans 2>&1) || fail "release status failed: $output"
+echo "$output" | grep -qF 'Work items: 10 in scope — 8 Complete, 2 awaiting closeout, 0 open' \
+  || fail "release status miscounted (got: $output)"
+before=$(cat "$REL_TMP/plans/modules/monorepo.aps.md")
+output=$(cd "$REL_TMP" && $APS release close 0.5.0 --plans plans 2>&1) || fail "release close dry run failed: $output"
+echo "$output" | grep -qF 'Advancing 2 work item(s):' || fail "dry run did not list the two Merged items (got: $output)"
+[[ "$(cat "$REL_TMP/plans/modules/monorepo.aps.md")" == "$before" ]] || fail "dry run wrote to the plan tree"
+sed 's/^| Status           | Shipped/| Status           | Cutting/' "$REL_TMP/plans/releases/v0.5.0.md" > "$REL_TMP/cutting.md"
+cp "$REL_TMP/plans/releases/v0.5.0.md" "$REL_TMP/shipped.md"
+cp "$REL_TMP/cutting.md" "$REL_TMP/plans/releases/v0.5.0.md"
+if (cd "$REL_TMP" && $APS release close 0.5.0 --apply --plans plans > /dev/null 2>&1); then
+  fail "--apply advanced items for an unshipped record without --force"
+fi
+cp "$REL_TMP/shipped.md" "$REL_TMP/plans/releases/v0.5.0.md"
+(cd "$REL_TMP" && $APS release close 0.5.0 --apply --plans plans > /dev/null 2>&1) || fail "release close --apply failed"
+grep -qF -- '- **Released:** v0.5.0 (2026-07-13, tag `408f8cf`) — was Merged: 2026-07-10' "$REL_TMP/plans/modules/monorepo.aps.md" \
+  || fail "--apply did not stamp the evidence line"
+grep -qF '| MONO | @aneki | medium   | Complete    |' "$REL_TMP/plans/modules/monorepo.aps.md" || fail "module row not advanced"
+after=$(cat "$REL_TMP/plans/modules/monorepo.aps.md")
+(cd "$REL_TMP" && $APS release close 0.5.0 --apply --plans plans > /dev/null 2>&1) || fail "second --apply failed"
+[[ "$(cat "$REL_TMP/plans/modules/monorepo.aps.md")" == "$after" ]] || fail "--apply is not idempotent"
+output=$(cd "$REL_TMP" && $APS release new 0.6.0 --plans plans 2>&1) || fail "release new failed: $output"
+grep -qF '| Previous release | v0.5.0' "$REL_TMP/plans/releases/v0.6.0.md" || fail "release new did not fill the previous release"
+if (cd "$REL_TMP" && $APS release new 0.6.0 --plans plans > /dev/null 2>&1); then
+  fail "release new overwrote an existing record"
+fi
+rm -rf "$REL_TMP"
+[[ -x "$PROJECT_ROOT/test/release-parity.sh" ]] || fail "test/release-parity.sh missing or not executable"
+grep -q 'release-parity.sh' "$PROJECT_ROOT/.github/workflows/ci.yml" || fail "ci.yml does not run test/release-parity.sh"
+pass
+
+# Test 63b: REL-005 / D-039 — PowerShell `aps release` (lib/Release.psm1).
+# String guards only (this suite runs without pwsh): the port exists, is wired
+# into bin/aps.ps1, ships in every PowerShell manifest, stays pure ASCII
+# (Windows PowerShell 5.1 reads a BOM-less script as ANSI), and is exercised by
+# both harnesses. Behaviour: test/ps-parity.ps1 (powershell CI job) and the
+# three-way byte-for-byte test/release-parity.sh (cli-parity CI job).
+echo -n "Test: aps release PowerShell port present and shipped... "
+PS_REL="$PROJECT_ROOT/lib/Release.psm1"
+[[ -f "$PS_REL" ]] || fail "lib/Release.psm1 missing"
+grep -q 'function Invoke-ApsRelease' "$PS_REL" || fail "Release.psm1 missing Invoke-ApsRelease"
+grep -q 'Release.psm1' "$PROJECT_ROOT/bin/aps.ps1" || fail "bin/aps.ps1 does not import lib/Release.psm1"
+grep -q 'Invoke-ApsRelease' "$PROJECT_ROOT/bin/aps.ps1" || fail "bin/aps.ps1 does not dispatch release"
+for manifest in lib/Scaffold.psm1 scaffold/install.ps1 scaffold/update scaffold/update.ps1; do
+  grep -qF 'lib/Release.psm1' "$PROJECT_ROOT/$manifest" || fail "$manifest manifest missing lib/Release.psm1"
+done
+[[ $(grep -c 'lib/Release.psm1' "$PROJECT_ROOT/scaffold/install.ps1") -ge 2 ]] \
+  || fail "scaffold/install.ps1 must ship lib/Release.psm1 in both the global and vendored lists"
+if LC_ALL=C grep -q $'[\x80-\xff]' "$PS_REL"; then
+  fail "lib/Release.psm1 must stay pure ASCII (spell non-ASCII as [char] codes)"
+fi
+grep -q 'PS_APS' "$PROJECT_ROOT/test/release-parity.sh" || fail "release-parity.sh has no PowerShell leg"
+grep -q "'release', 'close'" "$PROJECT_ROOT/test/ps-parity.ps1" || fail "ps-parity.ps1 does not exercise aps.ps1 release"
+pass
+
+echo -n "Test: aps release Rust/bash/PowerShell parity (test/release-parity.sh)... "
+if [[ -n "${APS_RUST_BIN:-}" || -x "$PROJECT_ROOT/cli/target/debug/aps" || -x "$PROJECT_ROOT/cli/target/release/aps" ]]; then
+  parity_out=$(bash "$PROJECT_ROOT/test/release-parity.sh" 2>&1) || fail "release parity failed:
+$parity_out"
+  pass
+else
+  echo "SKIP (no built Rust binary; the cli-parity CI job runs it)"
+fi
+
 echo ""
 echo -e "${GREEN}All tests passed!${NC}"

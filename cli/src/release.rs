@@ -210,6 +210,28 @@ fn looks_like_sha(token: &str) -> bool {
     (7..=40).contains(&token.len()) && token.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// True when a `YYYY-MM-DD` string names a day that exists (no 2026-02-30).
+/// `parse_civil_date` only bounds the day to 1..=31, which is right for
+/// reading dates out of prose, but an explicit `--date` is written into plans
+/// as evidence, so it must be a real calendar day.
+fn day_exists(date: &str) -> bool {
+    let (Ok(y), Ok(m), Ok(d)) = (
+        date[..4].parse::<i64>(),
+        date[5..7].parse::<u32>(),
+        date[8..10].parse::<u32>(),
+    ) else {
+        return false;
+    };
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    d <= days
+}
+
 /// Every `YYYY-MM-DD` in `text`, in order.
 fn dates_in(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
@@ -986,8 +1008,11 @@ fn module_status_cell(plan: &PlanFile) -> Option<(usize, usize, String)> {
 /// tables are `| Module | Purpose | Status |`, but the column is located by
 /// name from the nearest preceding header row so a different shape still works.
 fn index_status_cell(plan: &PlanFile, module_file: &str) -> Option<(usize, usize, String)> {
+    // A bare `index.aps.md` (plan root `.`) has an empty parent, which would
+    // resolve links against `/`; treat it as the current directory.
     let base = Path::new(&plan.path)
         .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
     let mut column = None;
@@ -1177,7 +1202,7 @@ pub fn plan_close(
 
     plan.date = match date_override {
         Some(date) => {
-            if date::parse_civil_date(date).is_none() {
+            if date::parse_civil_date(date).is_none() || !day_exists(date) {
                 return Err(format!("--date {date} is not a YYYY-MM-DD civil date"));
             }
             date.to_string()
@@ -1954,196 +1979,48 @@ mod tests {
     // sweep (recovered with `git show d9cb739^:<path>`). MONO-007 and MONO-008
     // are the two Merged items the manual sweep advanced; MONO-001…006 were
     // already Complete, the monorepo module row and its index row said
-    // In Progress.
+    // In Progress. The corpus lives in test/fixtures/release-close/ so the
+    // bash and PowerShell ports assert against the same bytes
+    // (test/release-parity.sh).
 
-    const PRE_SWEEP_MONOREPO: &str = r#"# Monorepo Module
+    const PRE_SWEEP: &str = "../test/fixtures/release-close/plans";
 
-| ID   | Owner  | Priority | Status |
-| ---- | ------ | -------- | ------ |
-| MONO | @aneki | medium   | In Progress |
+    fn fixture(rel: &str) -> String {
+        fs::read_to_string(Path::new(PRE_SWEEP).join(rel))
+            .unwrap_or_else(|err| panic!("fixture {rel}: {err}"))
+    }
 
-**Last reviewed:** 2026-07-01
+    fn pre_sweep_monorepo() -> String {
+        fixture("modules/monorepo.aps.md")
+    }
 
-## Purpose
+    fn pre_sweep_index() -> String {
+        fixture("index.aps.md")
+    }
 
-Nested index.aps.md plans, federated lint + orchestration.
+    fn pre_sweep_ci_parity() -> String {
+        fixture("modules/ci-parity.aps.md")
+    }
 
-## Work Items
+    fn v050_record() -> String {
+        fixture("releases/v0.5.0.md")
+    }
 
-### MONO-001: Decision table for tags vs nested plans
+    /// Copy a shared fixture's `plans/` tree into a fresh temp directory.
+    fn copy_plans(src: &Path, dest: &Path) {
+        fs::create_dir_all(dest).unwrap();
+        for entry in fs::read_dir(src).unwrap().flatten() {
+            let target = dest.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_plans(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), &target).unwrap();
+            }
+        }
+    }
 
-- **Intent:** Document the two tiers
-- **Expected Outcome:** A decision table
-- **Validation:** `true`
-- **Status:** Complete
-
-### MONO-002: Federated lint traversal
-
-- **Intent:** Lint a federation
-- **Expected Outcome:** Transitive traversal
-- **Validation:** `true`
-- **Status:** Complete
-
-### MONO-003: Federated orchestration
-
-- **Intent:** Orchestrate a federation
-- **Expected Outcome:** next/start/complete traverse
-- **Validation:** `true`
-- **Status:** Complete
-
-### MONO-004: Root roll-up view
-
-- **Intent:** Roll up child completion
-- **Expected Outcome:** `aps rollup`
-- **Validation:** `true`
-- **Status:** Complete
-
-### MONO-005: Scaffold nested layouts
-
-- **Intent:** Scaffold a nested tree
-- **Expected Outcome:** `--scope nested`
-- **Validation:** `true`
-- **Status:** Complete
-
-### MONO-006: Nested-plans guide and worked example
-
-- **Intent:** Document the tier
-- **Expected Outcome:** Guide plus storefront example
-- **Validation:** `true`
-- **Status:** Complete
-
-### MONO-007: Rust CLI parity for nested-plan lint
-
-- **Intent:** Keep the three CLIs in lockstep
-- **Expected Outcome:** Rust matches bash for federated lint
-- **Validation:** `true`
-- **Confidence:** high
-- **Dependencies:** MONO-002 (complete)
-- **Status:** Merged
-- **Notes:** Completes MONO-002's parity contract (index D-039).
-
-### MONO-008: Child-scoped module statuses
-
-- **Intent:** Scope module statuses by child
-- **Expected Outcome:** Statuses keyed by child in bash and Rust
-- **Validation:** `true`
-- **Confidence:** medium
-- **Dependencies:** MONO-003 (complete)
-- **Status:** Merged: 2026-07-10
-- **Notes:** `ORCH_MODULE_STATUSES` / `PlanGraph.module_statuses`.
-
-## Decisions
-
-- D-040: Nested plans are opt-in.
-"#;
-
-    const PRE_SWEEP_INDEX: &str = r#"# APS Roadmap
-
-| Field   | Value      |
-| ------- | ---------- |
-| Status  | Active     |
-| Owner   | @aneki     |
-| Created | 2025-12-31 |
-| Updated | 2026-06-17 |
-
-## Problem
-
-APS needs continued development.
-
-## Modules
-
-### Near Term
-
-| Module                                        | Purpose                                                   | Status   |
-| --------------------------------------------- | --------------------------------------------------------- | -------- |
-| [prompts](./modules/prompts.aps.md)           | Tool-specific prompt variants                             | Ready    |
-| [monorepo](./modules/monorepo.aps.md)         | Nested index.aps.md plans, federated lint + orchestration | In Progress |
-| [ci-parity](./modules/ci-parity.aps.md)       | Behavioural pwsh + cross-CLI parity checks in CI          | Complete |
-"#;
-
-    const PRE_SWEEP_CI_PARITY: &str = r#"# CI Parity Module
-
-| ID  | Owner  | Priority | Status   |
-| --- | ------ | -------- | -------- |
-| CIP | @aneki | medium   | Complete |
-
-## Purpose
-
-Behavioural pwsh + cross-CLI parity checks in CI.
-
-## Work Items
-
-### CIP-001: Extend the behavioural PowerShell harness
-
-- **Intent:** Behavioural coverage
-- **Expected Outcome:** Fixtures execute under pwsh
-- **Validation:** `true`
-- **Status:** Complete
-
-### CIP-002: Cross-CLI byte-diff parity harness
-
-- **Intent:** Compare ordered findings
-- **Expected Outcome:** CI diffs all three CLIs
-- **Validation:** `true`
-- **Status:** Complete
-"#;
-
-    const V050_RECORD: &str = r#"<!-- APS: See docs/workflow.md → "Release Narrative" for guidance -->
-
-# Release Plan: v0.5.0
-
-| Field            | Value                                  |
-| ---------------- | -------------------------------------- |
-| Target           | v0.5.0                                 |
-| Cut from         | `main`                                 |
-| Previous release | v0.4.0 (2026-06-22)                    |
-| Status           | Shipped                                |
-| Date             | 2026-07-11 (planning), 2026-07-13 (shipped) |
-
-## Release Theme
-
-**Federated Plans & Full-Lifecycle Tooling** — v0.5 lets the workflow scale
-beyond one plan tree.
-
-## What Ships
-
-### Federated nested plans (MONO)
-
-| Area        | Detail |
-| ----------- | ------ |
-| Plan layout | Co-located standalone child plans |
-
-**APS module:** [monorepo](../modules/monorepo.aps.md) (MONO-001…006
-Complete; MONO-007/008 merged for this cut)
-
-### Cross-implementation parity (CIP)
-
-| Area        | Detail |
-| ----------- | ------ |
-| Corpus diff | CI compares ordered lint findings |
-
-**APS modules:** [ci-parity](../modules/ci-parity.aps.md) (CIP-001/002 Complete)
-
-## Success Criteria
-
-- [x] The full CLI suite passes for the release candidate.
-
-Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
-`x86_64-pc-windows-gnu` build failure on the first tag). Release workflow run
-29204184841 green across all five targets.
-
-## Out of Scope
-
-- **`aps release` subcommand** (REL-005) remains deferred.
-- **Prompt variants** (PROMPTS-001…003) remain Ready.
-
-## Related
-
-- **Previous release:** [plans/releases/v0.4.0.md](./v0.4.0.md)
-"#;
-
-    /// A temp plan tree reproducing the pre-sweep state. `test/` is off limits
-    /// for fixtures, so the corpus lives here and the tree is built per test.
+    /// A temp plan tree reproducing the pre-sweep state, copied per test from
+    /// test/fixtures/release-close/plans.
     fn pre_sweep_tree(tag: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!(
             "aps-release-{tag}-{}-{}",
@@ -2152,12 +2029,7 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
         ));
         let _ = fs::remove_dir_all(&root);
         let plans = root.join("plans");
-        fs::create_dir_all(plans.join("modules")).unwrap();
-        fs::create_dir_all(plans.join("releases")).unwrap();
-        fs::write(plans.join("index.aps.md"), PRE_SWEEP_INDEX).unwrap();
-        fs::write(plans.join("modules/monorepo.aps.md"), PRE_SWEEP_MONOREPO).unwrap();
-        fs::write(plans.join("modules/ci-parity.aps.md"), PRE_SWEEP_CI_PARITY).unwrap();
-        fs::write(plans.join("releases/v0.5.0.md"), V050_RECORD).unwrap();
+        copy_plans(Path::new(PRE_SWEEP), &plans);
         plans
     }
 
@@ -2280,24 +2152,17 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
 
     #[test]
     fn unshipped_record_reports_no_ship_date() {
-        let root = std::env::temp_dir().join(format!("aps-release-dates-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let releases = root.join("plans/releases");
-        fs::create_dir_all(&releases).unwrap();
-
-        let write = |version: &str, status: &str, date_row: &str| {
-            fs::write(
-                releases.join(format!("v{version}.md")),
-                format!(
-                    "# Release Plan: v{version}\n\n| Field | Value |\n| --- | --- |\n| Target | v{version} |\n| Status | {status} |\n| Date | {date_row} |\n\n## Release Theme\n\nt\n\n## What Ships\n\nw\n"
-                ),
-            )
-            .unwrap();
-            parse_record(&releases.join(format!("v{version}.md"))).unwrap()
+        // test/fixtures/release-dates: one record per Date-row shape in use.
+        let parse = |version: &str| {
+            parse_record(Path::new(&format!(
+                "../test/fixtures/release-dates/plans/releases/v{version}.md"
+            )))
+            .unwrap()
         };
 
         // Cutting, planning date only: nothing shipped, so no ship date.
-        let cutting = write("0.9.0", "Cutting", "2026-09-12 (planning)");
+        let cutting = parse("0.9.0");
+        assert_eq!(cutting.status, "Cutting");
         assert_eq!(cutting.planning_date, "2026-09-12");
         assert_eq!(
             cutting.ship_date, "",
@@ -2306,17 +2171,13 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
         assert_eq!(cutting.cut_date, "");
 
         // `(cut)` is not `(shipped)`.
-        let cut = write("0.8.0", "Shipped", "2026-07-28 (cut); 2026-07-29 (shipped)");
+        let cut = parse("0.8.0");
         assert_eq!(cut.cut_date, "2026-07-28");
         assert_eq!(cut.ship_date, "2026-07-29");
         assert_eq!(cut.planning_date, "");
 
         // Shipped, but the row never labels a shipped date: report none, warn.
-        let unlabelled_ship = write(
-            "0.4.0",
-            "Shipped",
-            "2026-06-21 (planning), 2026-06-22 (cut)",
-        );
+        let unlabelled_ship = parse("0.4.0");
         assert_eq!(unlabelled_ship.ship_date, "");
         assert!(
             unlabelled_ship
@@ -2326,14 +2187,14 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
         );
 
         // A wholly unlabelled row on a terminal record is the ship date.
-        let bare = write("0.3.0", "Shipped", "2026-05-20");
+        let bare = parse("0.3.0");
         assert_eq!(bare.ship_date, "2026-05-20");
         assert_eq!(bare.planning_date, "2026-05-20");
 
         // The same bare row on a non-terminal record is not.
-        let bare_planning = write("0.2.0", "Planning", "2026-05-20");
+        let bare_planning = parse("0.2.0");
+        assert_eq!(bare_planning.status, "Planning");
         assert_eq!(bare_planning.ship_date, "");
-        fs::remove_dir_all(&root).ok();
     }
 
     #[test]
@@ -2427,48 +2288,23 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
 
     #[test]
     fn malformed_record_without_a_header_table_is_rejected() {
-        let root = std::env::temp_dir().join(format!("aps-release-bad-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let releases = root.join("plans/releases");
-        fs::create_dir_all(&releases).unwrap();
-        fs::write(
-            releases.join("v9.9.9.md"),
-            "# Release Plan: v9.9.9\n\nprose only\n",
-        )
-        .unwrap();
-        let err = parse_record(&releases.join("v9.9.9.md")).unwrap_err();
+        let plans = "../test/fixtures/release-malformed/plans";
+        let err = parse_record(&Path::new(plans).join("releases/v9.9.9.md")).unwrap_err();
         assert!(err.contains("R002"), "{err}");
         assert_eq!(
-            cmd_release_close(
-                &root.join("plans").to_string_lossy(),
-                "9.9.9",
-                false,
-                false,
-                None,
-                None
-            ),
+            cmd_release_close(plans, "9.9.9", false, false, None, None),
             1
         );
-        fs::remove_dir_all(&root).ok();
     }
 
     #[test]
     fn record_without_what_ships_falls_back_to_the_whole_file() {
-        let root = std::env::temp_dir().join(format!("aps-release-nows-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let plans = root.join("plans");
-        fs::create_dir_all(plans.join("modules")).unwrap();
-        fs::create_dir_all(plans.join("releases")).unwrap();
-        fs::write(plans.join("modules/monorepo.aps.md"), PRE_SWEEP_MONOREPO).unwrap();
-        fs::write(
-            plans.join("releases/v0.5.0.md"),
-            "# Release Plan: v0.5.0\n\n| Field | Value |\n| --- | --- |\n| Target | v0.5.0 |\n| Status | Shipped |\n| Date | 2026-07-13 (shipped) |\n\nShipped [monorepo](../modules/monorepo.aps.md).\n",
-        )
+        let record = parse_record(Path::new(
+            "../test/fixtures/release-nowhatships/plans/releases/v0.5.0.md",
+        ))
         .unwrap();
-        let record = parse_record(&plans.join("releases/v0.5.0.md")).unwrap();
         assert!(record.warnings.iter().any(|w| w.contains("R004")));
         assert_eq!(record.module_links.len(), 1);
-        fs::remove_dir_all(&root).ok();
     }
 
     // --- Lifecycle ---
@@ -2623,7 +2459,7 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
         // ci-parity had nothing to advance, so its module file is byte-identical.
         assert_eq!(
             fs::read_to_string(plans.join("modules/ci-parity.aps.md")).unwrap(),
-            PRE_SWEEP_CI_PARITY
+            pre_sweep_ci_parity()
         );
         fs::remove_dir_all(plans.parent().unwrap()).ok();
     }
@@ -2800,9 +2636,9 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
     #[test]
     fn new_prefers_a_project_local_template() {
         let plans = pre_sweep_tree("localtpl");
-        fs::write(
+        fs::copy(
+            "../test/fixtures/release-localtpl/plans/releases/.release.template.md",
             plans.join("releases/.release.template.md"),
-            "# Release Plan: v[version]\n\n| Field | Value |\n| --- | --- |\n| Target | v[version] |\n| Status | Planning |\n\nLOCAL\n",
         )
         .unwrap();
         assert_eq!(cmd_release_new(&plans.to_string_lossy(), "0.7.0"), 0);
@@ -2819,7 +2655,7 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
         let plans_str = plans.to_string_lossy().into_owned();
         fs::write(
             plans.join("releases/v0.4.0.md"),
-            V050_RECORD.replace("0.5.0", "0.4.0"),
+            v050_record().replace("0.5.0", "0.4.0"),
         )
         .unwrap();
         assert_eq!(cmd_release_status(&plans_str, None), 0);
@@ -2854,6 +2690,16 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
         fs::remove_dir_all(plans.parent().unwrap()).ok();
     }
 
+    #[test]
+    fn explicit_dates_must_exist() {
+        assert!(day_exists("2028-02-29"));
+        assert!(!day_exists("2027-02-29"));
+        assert!(!day_exists("2026-02-30"));
+        assert!(!day_exists("2026-04-31"));
+        assert!(day_exists("2000-02-29"));
+        assert!(!day_exists("1900-02-29"));
+    }
+
     // --- Table cells ---
 
     #[test]
@@ -2879,7 +2725,7 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
 
     #[test]
     fn status_cells_are_located_by_column_name() {
-        let plan = PlanFile::from_text("m.aps.md", PRE_SWEEP_MONOREPO);
+        let plan = PlanFile::from_text("m.aps.md", &pre_sweep_monorepo());
         let (line, col, value) = module_status_cell(&plan).unwrap();
         assert_eq!(value, "In Progress");
         assert_eq!(
@@ -2888,9 +2734,15 @@ Ship evidence (2026-07-13): tag `v0.5.0` on `408f8cf` (re-cut after the
         );
         assert_eq!(col, 4);
 
-        let index = PlanFile::from_text("plans/index.aps.md", PRE_SWEEP_INDEX);
+        let index = PlanFile::from_text("plans/index.aps.md", &pre_sweep_index());
         let (_, col, value) = index_status_cell(&index, "plans/modules/monorepo.aps.md").unwrap();
         assert_eq!((col, value.as_str()), (3, "In Progress"));
         assert!(index_status_cell(&index, "plans/modules/nope.aps.md").is_none());
+
+        // Plan root `.`: the index path has no directory component, and its
+        // links still resolve against the current directory.
+        let bare = PlanFile::from_text("index.aps.md", &pre_sweep_index());
+        let (_, _, value) = index_status_cell(&bare, "modules/monorepo.aps.md").unwrap();
+        assert_eq!(value, "In Progress");
     }
 }

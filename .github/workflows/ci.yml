@@ -120,8 +120,8 @@ jobs:
       # ubuntu-latest ships pwsh preinstalled; verify the lib/*.psm1 port
       # behaviourally across the fixture corpus — nested-plans (MONO-002),
       # cross-tree module IDs (MONO-008), conductor rules and status gating
-      # (COND-007/CIP-001). String guards in test/run.sh prove a rule exists;
-      # this proves it behaves.
+      # (COND-007/CIP-001) and aps.ps1 release (REL-005). String guards in
+      # test/run.sh prove a rule exists; this proves it behaves.
       - name: Run PowerShell parity harness
         shell: pwsh
         run: ./test/ps-parity.ps1
@@ -216,3 +216,14 @@ jobs:
         run: bash test/cli-parity.sh
         env:
           APS_RUST_BIN: cli/target/debug/aps
+
+      # REL-005: aps release (new / status / notes / close) must agree byte for
+      # byte between Rust, bash and PowerShell (bin/aps.ps1 + lib/Release.psm1)
+      # over the shared test/fixtures/release-*/ corpus, including the files
+      # close --apply and new write. pwsh ships on ubuntu-latest;
+      # APS_REQUIRE_PWSH fails the step rather than skipping the PowerShell leg.
+      - name: Run release parity harness
+        run: bash test/release-parity.sh
+        env:
+          APS_RUST_BIN: cli/target/debug/aps
+          APS_REQUIRE_PWSH: "1"

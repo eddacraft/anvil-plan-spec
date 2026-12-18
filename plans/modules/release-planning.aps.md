@@ -2,7 +2,7 @@
 
 | ID  | Type      | Owner  | Priority | Status      |
 | --- | --------- | ------ | -------- | ----------- |
-| REL | Conductor | @aneki | medium   | In Progress |
+| REL | Conductor | @aneki | medium   | Complete    |
 
 **Last reviewed:** 2026-12-19
 
@@ -97,6 +97,10 @@ The pattern is generic enough to extract.
   (c) no index, files discovered by glob._
 - **D-004:** CLI support depth — _proposed: defer `aps release` subcommand
   until trial usage stabilizes. Ship template + linter rules first._
+- **D-005:** REL-005 scope — decided 2026-12-19 by the maintainer: all three
+  CLIs carry `aps release` (D-039). The PowerShell port (`lib/Release.psm1`)
+  is the first orchestration-style command in `lib/*.psm1` and carries its
+  own plan-tree traversal instead of depending on bash.
 
 ## Ready Checklist
 
@@ -209,7 +213,7 @@ The pattern is generic enough to extract.
   the same advancements without writing
 - **Confidence:** medium
 - **Dependencies:** REL-001, REL-003, ORCH-001 (parser reuse)
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-19
 - **Notes:** Promoted from deferred 2026-07-13 after two field reports made
   the gap concrete. (1) This repo's v0.5.0 closeout was manual — the
   `aps-cleanup.sh` the vendored skills mention is anvil-001-specific and was
@@ -249,17 +253,60 @@ The pattern is generic enough to extract.
   absent. Module resolution also required markdown links to module plans inside
   `## What Ships`; the v0.9.0 record was updated to use them, which the
   template already specified.
-- **Parity debt (blocks Complete):** D-039 requires the bash and PowerShell
-  CLIs to carry the same surface before this item is `Complete`. Only the Rust
-  phase has landed, so the item stays In Progress; phasing is allowed by the
-  Notes above, shipping one-CLI-only is not. A handover spec covering exact
-  flags, output strings byte-for-byte, exit codes, version-ordering rules,
-  lifecycle-bucket classification, and the write order was produced alongside
-  the Rust phase and is the contract the ports implement. One prerequisite:
-  the pre-sweep v0.5.0 corpus that proves the closeout currently lives inline
-  in `cli/src/release.rs`'s test module, and must be lifted into
-  `test/fixtures/release/` so bash, PowerShell, and Rust assert against the
-  same bytes — the Rust side is then a path swap.
+- **Parity (D-039, retired 2026-12-19):** the Rust phase landed first; the
+  bash and PowerShell phases below closed the parity debt, with the shared
+  `test/fixtures/release-*/` corpus lifted out of `cli/src/release.rs` so all
+  three CLIs assert against the same bytes.
+- **Results (bash phase, 2026-12-19):** `lib/release.sh` ports all four
+  subcommands to the bash CLI. Outputs, exit codes, and the files that
+  `close --apply` and `new` write are byte-identical to Rust across 61 cases
+  in `test/release-parity.sh` (run by `test/run.sh` and the CI
+  `cli-parity` job), including CRLF and no-final-newline files, plan root
+  `.`, pre-release ordering, `--force`/`--dry-run` interplay, idempotent
+  re-runs, and every documented error path. The prerequisite is met: the
+  pre-sweep v0.5.0 corpus and the other inline corpora now live under
+  `test/fixtures/release-*/` and the Rust tests read them from disk with their
+  assertions unchanged. The bash template copy is embedded (a vendored bash CLI
+  has no `templates/`), and the parity script fails if it drifts. Porting
+  surfaced one Rust bug, fixed here: with `--plans .` the index row was
+  resolved against `/`, so `close` warned spuriously and skipped the index
+  status. Verification also found that an explicit `--date 2026-02-30` was
+  accepted and stamped as evidence; both CLIs now reject a day that does not
+  exist. Known non-parity, accepted: `--help` text and the usage text clap
+  prints after an argument error differ from bash and PowerShell; the error
+  line itself, the exit code (0 or 2), and the untouched files agree. The
+  PowerShell-phase verification found that a repeated flag (`--date` twice)
+  made bash and PowerShell write files where Rust exits 2; all three now
+  reject any repeated flag, pinned by six parity cases.
+  Rust-phase defects found by verification and logged rather than fixed here:
+  ISS-023.
+- **Results (PowerShell phase, 2026-12-19):** the maintainer decided all
+  three CLIs carry `aps release` (D-005). `lib/Release.psm1` ports the four
+  subcommands to `bin/aps.ps1` — its first orchestration-style command — so it
+  carries its own plan-root traversal (`## Child Plans`, as
+  `next::plan_roots`), raw-status work-item parsing, and the Status rewrite
+  (`rewrite_work_item` semantics) rather than depending on bash. stdout and
+  stderr are written as raw UTF-8 bytes with LF endings and files as UTF-8
+  without a BOM, split on LF only, so CRLF lines and a missing final newline
+  survive `--apply` exactly as in Rust. All comparisons are ordinal. The file
+  is pure ASCII (Windows PowerShell 5.1 reads BOM-less scripts as ANSI), so the
+  embedded template is stored with `{U+XXXX}` tokens; the parity script checks
+  that it expands to `templates/release.template.md` byte for byte.
+  `test/release-parity.sh` now runs every case under Rust, bash and
+  PowerShell, plus a new case that sorts the skipped list across two modules
+  (65 checks, all identical under pwsh 7.4). In CI, `APS_REQUIRE_PWSH=1` makes a
+  missing pwsh fail the run. `test/ps-parity.ps1` gained a release section
+  covering exit codes, LF-only output, no BOM, idempotency, and CRLF and no-EOL
+  preservation. All three CLIs also agree on this repo's own plans: `status`,
+  plus `status`, `notes` and `close` dry runs for v0.3.0 through v0.9.0.
+  `lib/Release.psm1` ships in every PowerShell manifest. Porting caught a
+  PowerShell-only trap, now covered by the new sorting case:
+  `[Array]::Sort(keys, items, comparer)` sorted the keys but not the items. Known gaps:
+  the module shares the name `Release` with `lib/rules/Release.psm1`, so
+  `aps.ps1` imports it only on the `release` path. Windows PowerShell 5.1 is
+  supported by construction but not exercised in CI (no job runs
+  `ps-parity.ps1` on Windows). Same `--help` / argument-error caveat as
+  bash.
 - **Beyond scope, found by running it:** the root `Cli` sets
   `propagate_version = true`, which auto-adds `--version` to every subcommand
   and collides with a positional argument named `version`. clap only detects

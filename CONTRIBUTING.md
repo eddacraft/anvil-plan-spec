@@ -66,17 +66,10 @@ that the repository has no useful work. Draft design work is not implementation
 authority. Check open PRs and agree a bounded slice with a maintainer before
 starting an already In Progress item.
 
-Current public-only contribution candidates:
-
-- **REL-005 fixture extraction:** move the synthetic pre-sweep corpus from
-  `cli/src/release.rs` into shared `test/fixtures/release-close/` files and
-  make the Rust tests consume those exact bytes. Preserve dry-run non-mutation,
-  apply idempotence, lifecycle guards, and existing output. Keep this separate
-  from the bash/PowerShell ports; do not use live plan files as mutation fixtures.
-
-These slices need only this public checkout and public dependencies; no private
-consumer repository, publishing token, or production service is required.
-REL-005 remains In Progress until all three CLI implementations agree.
+There are no open public-only contribution candidates right now; the
+Open items in [plans/issues.md](plans/issues.md) are the best place to look for
+a bounded slice. REL-005's Rust, bash and PowerShell implementations agree byte for byte
+(`test/release-parity.sh`; set `APS_PWSH` when `pwsh` is not on `PATH`).
 TEAM/PROG implementation and CLI-002 remain design/dependency-gated.
 
 ### Local development checks

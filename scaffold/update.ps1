@@ -64,6 +64,7 @@ function Write-Step  { param([string]$Msg) Write-Host "==> " -ForegroundColor Bl
 $CliFilesBash = @(
     "bin/aps"
     "lib/output.sh", "lib/lint.sh", "lib/orchestrate.sh", "lib/audit.sh", "lib/export.sh"
+    "lib/release.sh"
     "lib/scaffold.sh"
     "lib/rules/common.sh", "lib/rules/module.sh", "lib/rules/index.sh"
     "lib/rules/workitem.sh", "lib/rules/issues.sh", "lib/rules/design.sh"
@@ -71,7 +72,7 @@ $CliFilesBash = @(
 )
 $CliFilesPowerShell = @(
     "bin/aps.ps1"
-    "lib/Output.psm1", "lib/Lint.psm1", "lib/Scaffold.psm1"
+    "lib/Output.psm1", "lib/Lint.psm1", "lib/Scaffold.psm1", "lib/Release.psm1"
     "lib/rules/Common.psm1", "lib/rules/Module.psm1", "lib/rules/Index.psm1"
     "lib/rules/WorkItem.psm1", "lib/rules/Issues.psm1", "lib/rules/Design.psm1"
     "lib/rules/Release.psm1"
