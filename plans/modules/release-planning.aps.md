@@ -260,6 +260,29 @@ The pattern is generic enough to extract.
   in `cli/src/release.rs`'s test module, and must be lifted into
   `test/fixtures/release/` so bash, PowerShell, and Rust assert against the
   same bytes — the Rust side is then a path swap.
+- **Results (bash phase, 2026-12-19):** `lib/release.sh` ports all four
+  subcommands to the bash CLI. Outputs, exit codes, and the files that
+  `close --apply` and `new` write are byte-identical to Rust across 61 cases
+  in `test/release-parity.sh` (run by `test/run.sh` and the CI
+  `cli-parity` job), including CRLF and no-final-newline files, plan root
+  `.`, pre-release ordering, `--force`/`--dry-run` interplay, idempotent
+  re-runs, and every documented error path. The prerequisite is met: the
+  pre-sweep v0.5.0 corpus and the other inline corpora now live under
+  `test/fixtures/release-*/` and the Rust tests read them from disk with their
+  assertions unchanged. The bash template copy is embedded (a vendored bash CLI
+  has no `templates/`), and the parity script fails if it drifts. Porting
+  surfaced one Rust bug, fixed here: with `--plans .` the index row was
+  resolved against `/`, so `close` warned spuriously and skipped the index
+  status. Known non-parity, outside the tested surface: clap's argument-error
+  wording differs from bash's (same exit code 2).
+- **Open question (blocks Complete):** D-039 lists PowerShell as a third
+  implementation, but `aps.ps1` carries only `init` / `update` / `lint` —
+  no `next`, `start`, `complete`, `graph`, `export`, or `audit` — and the
+  cross-CLI harness already excludes PowerShell from those ("matching the
+  next/rollup precedent"). Either REL-005 closes at Rust + bash like the other
+  orchestration commands, or a PowerShell port lands first (it would be the
+  first orchestration command in `lib/*.psm1`). Default if unanswered: close
+  at Rust + bash and record the scope as a module decision.
 - **Beyond scope, found by running it:** the root `Cli` sets
   `propagate_version = true`, which auto-adds `--version` to every subcommand
   and collides with a positional argument named `version`. clap only detects
