@@ -12,7 +12,7 @@
 #   aps lint --json       Output as JSON
 #   aps next [module]     Show the next ready work item
 #   aps start <ID>        Mark a Ready work item as In Progress
-#   aps complete <ID>     Mark an In Progress work item as Complete
+#   aps complete <ID>     Mark an In Progress work item as Complete (or --merged)
 #   aps graph [module]    Show work item dependency graph
 #   aps rollup            Print a roll-up table for a federated (nested) parent
 #   aps audit [module]    Audit plan state against reality
@@ -61,7 +61,7 @@ Usage:
   aps lint --json       Output results as JSON
   aps next [module]     Show the next ready work item
   aps start <ID>        Mark a Ready work item as In Progress
-  aps complete <ID>     Mark an In Progress work item as Complete
+  aps complete <ID>     Mark an In Progress work item as Complete (or --merged)
   aps graph [module]    Show work item dependency graph
   aps rollup            Print a roll-up table for a federated (nested) parent
   aps audit [module]    Audit plan state (overstated/understated/stale)

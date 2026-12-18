@@ -511,10 +511,40 @@ is promoted back to the relevant module.
   both arrows and the footer advertises them. All 235 Rust tests and the full
   repository suite pass; clippy and rustfmt are clean.
 
+### CIB-014: Support an optional Merged work-item state
+
+- **Status:** Complete: 2026-12-19
+- **Intent:** Let teams record work that has merged but not yet shipped, the
+  way anvil-001 does, without the CLI treating it as unknown.
+- **Expected Outcome:** A `Merged` item satisfies dependencies, cannot be
+  restarted, is verified by `aps audit` like `Complete`, and is shown as
+  `[Merged]` by `aps graph`. `aps complete <ID> --merged` moves an In
+  Progress item to `Merged: <date>`; a plain `aps complete` (or `aps release
+  close`) advances it to `Complete`. Rust and bash behave identically.
+- **Validation:** `cargo test --manifest-path cli/Cargo.toml`;
+  `bash test/orchestrate.sh`; `bash test/cli-parity.sh` (merged lifecycle leg)
+- **Identified From:** User request 2026-12-19 to match anvil-001's lifecycle,
+  where items sit at `Merged YYYY-MM-DD via PR #N` until a release advances
+  them, and APS orchestration reported them as `Unknown` — blocking every
+  dependant.
+- **Files:** `cli/src/{parser,next,orchestrate,audit,main}.rs`,
+  `lib/orchestrate.sh`, `lib/audit.sh`, `test/fixtures/merged/`,
+  `plans/aps-rules.md`, `docs/usage.md`
+- **Confidence:** high
+- **Dependencies:** none
+- **Results:** `normalize_status` now maps `Merged…` to `Merged` in both
+  CLIs, and one shared predicate (`satisfies_dependency` /
+  `orch_status_satisfies_dependency`) accepts `Complete` or `Merged`. A new
+  `test/fixtures/merged/` tree drives Rust unit tests, bash assertions, and a
+  ten-step bash-vs-Rust lifecycle leg in `cli-parity.sh` that compares output,
+  exit code, and the rewritten module file after every step. `--merged`
+  never demotes: on a `Complete` item it is a no-op warning. Lint was already
+  three-way and needed no change; recorded as index D-049.
+
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 10/13 work items Complete
+- **Progress:** 11/14 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 remains Draft and isolated in its own worktree. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -526,7 +556,8 @@ is promoted back to the relevant module.
   CIB-011 (README install placement plus false "no Windows binary" installer
   failures) completed on 2026-09-18. CIB-012 (accessible eddacraft-tui 0.5.3
   adoption) completed on 2026-09-18. CIB-013 (anvil-style Left/Right setup step
-  navigation) completed on 2026-09-18.
+  navigation) completed on 2026-09-18. CIB-014 (optional `Merged` work-item
+  state, D-049) completed on 2026-12-19.
 
 ## Decisions
 
