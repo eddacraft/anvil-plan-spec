@@ -61,7 +61,7 @@ disclosure in shared CI logs.
 
 | Field      | Value      |
 | ---------- | ---------- |
-| Status     | Open       |
+| Status     | Closed (2026-12-19) |
 | Severity   | Medium     |
 | Discovered | 2026-07-16 |
 | Module     | CIB        |
@@ -77,6 +77,12 @@ path still writes deprecated Claude command files.
 request differently, and duplicated instructions can drift.
 
 **Tracking:** [CIB-001](./modules/continuous-improvement-backlog.aps.md)
+
+**Resolution:** The `aps-planning` skill owns the natural-language status
+query and the standard report; the planner agent defers to it. The shipped
+`scaffold/commands/` payload is deleted and no init, setup, or update path in
+the Rust, bash, or PowerShell CLI installs `.claude/commands/`; migration still
+backs up and removes legacy copies.
 
 ---
 

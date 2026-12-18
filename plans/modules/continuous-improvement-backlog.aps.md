@@ -4,7 +4,7 @@
 | --- | --------- | ------ | -------- | ----------- |
 | CIB | Conductor | @aneki | medium   | In Progress |
 
-**Last reviewed:** 2026-09-29
+**Last reviewed:** 2026-12-19
 
 ## Purpose
 
@@ -63,7 +63,7 @@ is promoted back to the relevant module.
 
 ### CIB-001: Consolidate plan-status behaviour into APS planning
 
-- **Status:** Draft
+- **Status:** Complete: 2026-12-19
 - **Intent:** Preserve a simple, consistent plan-status query without shipping
   a separate duplicated `plan-status` skill or active command.
 - **Expected Outcome:** Asking “What is the plan status?” or “What’s next?”
@@ -82,6 +82,21 @@ is promoted back to the relevant module.
   `scaffold/agents/core/planner-core.md`, `cli/src/scaffold.rs`, scaffold tests
 - **Confidence:** high
 - **Dependencies:** none
+- **Results:** The `aps-planning` skill now owns plan status: its description
+  and Plan Status Query name "What is the plan status?" and "What's next?",
+  and the standard report (module counts, active, blocked, recently completed,
+  validation, suggested next) moved there from the retired `/plan-status`
+  command. The planner agent (core plus generated copies) defers to that
+  section instead of duplicating it. Both `scaffold/commands/plan.md` and
+  `plan-status.md` (and the unreferenced root `commands/` copy) are deleted:
+  D-015 folds `/plan` into the skill's Plan Creation mode too, and D-023
+  ships no commands. The Rust CLI already wrote none; the bash and PowerShell
+  v1 update paths and legacy `scaffold/init.sh` stop installing them (v1
+  update warns and points at `aps migrate`), while migrate, upgrade, and the
+  curl updaters keep backing up and removing old copies by filename. A
+  `test/run.sh` guard and a Rust test cover fresh init, update, v1 update,
+  and the skill's report contract; `cargo test`, `./test/run.sh`, the
+  cross-CLI parity suite, and `test/ps-parity.ps1` pass.
 
 ### CIB-002: Hand the public installers to the native TUI
 
@@ -514,9 +529,9 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 10/13 work items Complete
+- **Progress:** 11/13 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
-  CI evidence. CIB-001 remains Draft and isolated in its own worktree. CIB-005
+  CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
   parity) completed on 2026-09-12. CIB-007 (version surface on the fallback
   CLIs) completed on 2026-09-29. CIB-008 (release-rule hardening plus residual
