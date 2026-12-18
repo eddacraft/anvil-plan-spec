@@ -209,3 +209,11 @@ jobs:
         run: bash test/cli-parity.sh
         env:
           APS_RUST_BIN: cli/target/debug/aps
+
+      # REL-005: aps release (new / status / notes / close) must agree byte for
+      # byte between Rust and bash over the shared test/fixtures/release-*/
+      # corpus, including the files close --apply and new write.
+      - name: Run release parity harness
+        run: bash test/release-parity.sh
+        env:
+          APS_RUST_BIN: cli/target/debug/aps
