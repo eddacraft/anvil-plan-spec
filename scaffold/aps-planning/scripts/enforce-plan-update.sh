@@ -7,7 +7,7 @@
 # changes — committed and uncommitted — during the session. Falls back to
 # uncommitted-only checks if no baseline exists.
 #
-# Usage: ./aps-planning/scripts/enforce-plan-update.sh [plans-dir]
+# Usage: ./.aps/scripts/enforce-plan-update.sh [plans-dir]
 #
 # Exit codes:
 #   0 — Plans were updated (or no code changes detected)

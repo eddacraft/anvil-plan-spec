@@ -3,7 +3,7 @@
 # Checks for APS planning files and reports status.
 # Use as a hook or run manually at session start.
 #
-# Usage: ./aps-planning/scripts/init-session.sh [plans-dir]
+# Usage: ./.aps/scripts/init-session.sh [plans-dir]
 
 set -euo pipefail
 

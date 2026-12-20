@@ -46,6 +46,13 @@ all work items with their fields:
   and advances to `Complete` only on release or ship evidence)
 - **Files** (from the `Files:` field, if present)
 - **Validation** (from the `Validation:` field)
+- **Verification mapping** (from `Verification mapping:`, when present)
+
+When obligation-first verification is selected, load
+`obligation-first-verification`. Keep `Validation:` as the executable command.
+
+A plan with no mapping is unchanged.
+
 - **Priority** (if specified)
 - **Dependencies** (if specified)
 
@@ -190,7 +197,8 @@ Rules:
 Read `references/commit-pr-integration.md` when writing a commit or PR for
 APS-tracked work — it holds the `APS:` commit-trailer and PR-section rules.
 This is passive -- only add references when the file-to-item map produces
-matches.
+matches. Honour the consuming project's work-item claim protocol when one
+exists.
 
 ## Session Boundaries -- Reconciliation
 
@@ -292,7 +300,9 @@ When the user asks to create or modify a plan:
    release writes the project contract and canonical templates. If the CLI is
    unavailable, point the user to the current APS installer; only hand-create
    a minimal `plans/` tree when they explicitly want a tool-free bootstrap.
-2. If plans exist, help the user add modules, work items, or update existing entries
+2. If plans exist, help the user add modules, work items, or update existing entries.
+   For a whole spec with no plan yet, or a spec-coverage check, use
+   `plan-from-spec`.
 3. Always ask before writing — show proposed content first
 
 ## What This Skill Does NOT Do
