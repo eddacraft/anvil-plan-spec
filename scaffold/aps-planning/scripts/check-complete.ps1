@@ -2,7 +2,7 @@
 # Verifies that all In Progress work items and action plans have been completed.
 # Use as a Stop hook or run before ending a session.
 #
-# Usage: ./aps-planning/scripts/check-complete.ps1 [plans-dir]
+# Usage: ./.aps/scripts/check-complete.ps1 [plans-dir]
 #
 # Exit codes:
 #   0 — All work items resolved (or JSON decision returned)

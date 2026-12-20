@@ -2,7 +2,7 @@
 # Checks for APS planning files and reports status.
 # Use as a hook or run manually at session start.
 #
-# Usage: ./aps-planning/scripts/init-session.ps1 [plans-dir]
+# Usage: ./.aps/scripts/init-session.ps1 [plans-dir]
 
 param(
     [string]$PlansDir = "plans"
