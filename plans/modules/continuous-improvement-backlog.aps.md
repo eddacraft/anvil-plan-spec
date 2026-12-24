@@ -4,7 +4,7 @@
 | --- | --------- | ------ | -------- | ----------- |
 | CIB | Conductor | @aneki | medium   | In Progress |
 
-**Last reviewed:** 2026-12-19
+**Last reviewed:** 2026-12-24
 
 ## Purpose
 
@@ -602,8 +602,9 @@ is promoted back to the relevant module.
 - **Expected Outcome:** An item with no `- **Status:**` field whose header ends
   `— Done`, `— Merged …`, `— Released`, or `— Shipped` is treated as that
   state by orchestration (Done → Complete, Merged → Merged), so it is never
-  offered by `aps next`, cannot be restarted, and unblocks its dependants. Rust
-  and bash agree.
+  offered by `aps next`, cannot be restarted, and unblocks its dependants. The
+  same holds for a `- **Status:**` field that reads `Released`, `Shipped`, or
+  `Released/Shipped via vX.Y.Z`. Rust and bash agree.
 - **Validation:** Rust unit test plus a `cli-parity.sh` leg over a fixture
   with suffix-only compacted items.
 - **Identified From:** CIB-014 verification 2026-12-19: `next.rs` and
@@ -614,13 +615,165 @@ is promoted back to the relevant module.
 - **Files:** `cli/src/next.rs`, `lib/orchestrate.sh`
 - **Confidence:** medium
 - **Dependencies:** CIB-014
-- **Notes:** Decide whether `Released` / `Shipped` normalise to `Complete`
-  or to the release-closeout bucket before implementing.
+- **Notes:** `Released` / `Shipped` count as `Complete` for dependencies
+  (D-010). Scope widened on 2026-12-21 from
+  header suffixes to the Status field: a fixture with
+  `Status: Released/Shipped via v1.0` reads as `[Unknown]` in `aps graph`, and
+  `aps next` reports no ready item for its Ready dependant. anvil-001 has 159
+  items in that form.
+
+### CIB-017: Add an optional closed-without-delivery state
+
+- **Status:** Draft
+- **Intent:** Let a plan record work that was closed without being delivered,
+  without orchestration reading it as unknown and silently stranding its
+  dependants.
+- **Expected Outcome:** One optional work-item state, `Superseded` (alias
+  `Removed`), with trailing prose such as `by ADR-12` accepted, is recognised
+  by all three lints and by orchestration. It is never offered by `aps next`,
+  cannot be started, does not satisfy dependencies, and is exempt from
+  required-field checks like other terminal states. Lint warns on any `Ready` or `Draft` item that depends on one.
+  `aps-rules.md` and `docs/usage.md` describe it as optional.
+- **Validation:** `cargo test --manifest-path cli/Cargo.toml`;
+  `bash test/orchestrate.sh`; `bash test/cli-parity.sh` over a fixture with a
+  superseded item, a `Removed` item, and a dependant of each
+- **Identified From:** anvil-001 survey 2026-12-21: 42 items use
+  `Superseded …` and 19 use `Removed …`. A fixture with either reads as
+  `[Unknown]`; its Ready dependant is never offered and lint reports nothing.
+- **Files:** `cli/src/{parser,next,lint}.rs`, `lib/orchestrate.sh`,
+  `lib/rules/workitem.sh`, `lib/rules/WorkItem.psm1`,
+  `scaffold/plans/aps-rules.md`, `docs/usage.md`
+- **Confidence:** medium
+- **Dependencies:** CIB-016
+- **Notes:** Alias and dependency behaviour decided in D-011. The lint warning
+  is what tells a person to re-point or close the dependant.
+
+### CIB-018: Audit Ready items whose Files no longer exist
+
+- **Status:** Draft
+- **Intent:** Catch Ready work items that have gone stale because the files
+  they name were moved or deleted.
+- **Expected Outcome:** `aps audit` reports a new advisory finding for each
+  `Ready` item whose `Files:` entry names a path that matches no tracked
+  file. Globs and brace lists are expanded; a path followed by `(new)` is one
+  the item will create and is not flagged. Every CLI that ships `aps audit`
+  agrees.
+- **Validation:** `cargo test --manifest-path cli/Cargo.toml audit`;
+  `bash test/cli-parity.sh` over a fixture with one live, one dead, and one
+  `(new)` path
+- **Identified From:** anvil-001 survey 2026-12-21:
+  `scripts/aps/currency-check.mjs` runs this check over its Ready CIB and
+  PRODUCT items as an advisory gate with a baseline file.
+- **Files:** `cli/src/audit.rs`, `lib/audit.sh`, `docs/usage.md`
+- **Confidence:** medium
+- **Dependencies:** none
+- **Notes:** The `(new)` marker and the absence of a baseline file are decided
+  in D-012.
+
+### CIB-019: Require a lift condition on holds and blocks
+
+- **Status:** Draft
+- **Intent:** Stop `Blocked` and deferred items from staying parked on a
+  reason nobody can re-check.
+- **Expected Outcome:** `aps-rules.md` states that a `Blocked` status carries a
+  reason, an observable lift condition, and a date, and that a recorded hold
+  is re-evaluated against current evidence instead of being restated. Lint
+  warns on a `Blocked` item with no reason text in all three CLIs.
+- **Validation:** `bash test/cli-parity.sh` over a fixture with a bare
+  `Blocked` item and one with a reason; `./bin/aps lint plans`
+- **Identified From:** anvil-001 survey 2026-12-21: its
+  `plans/project-context.md` section on re-evaluating held, blocked and
+  deferred items.
+- **Files:** `scaffold/plans/aps-rules.md`, `cli/src/lint.rs`,
+  `lib/rules/workitem.sh`, `lib/rules/WorkItem.psm1`, `docs/usage.md`
+- **Confidence:** medium
+- **Dependencies:** none
+- **Notes:** Keep the rule text short; the five-question procedure in
+  anvil-001 is project guidance, not portable rules.
+
+### CIB-020: Check stated progress counts against item statuses
+
+- **Status:** Draft
+- **Intent:** Stop hand-written `N/M` progress counts from drifting away from
+  the work-item statuses they summarise.
+- **Expected Outcome:** Lint warns when a module's stated count (a
+  `- **Progress:** N/M` line or a progress cell in its metadata table)
+  disagrees with the count derived from its work items, using the same
+  terminal-status set as dependency resolution. All three CLIs agree. A module
+  with no stated count, or in journal mode, gets no warning.
+- **Validation:** `bash test/cli-parity.sh` over a fixture with one matching
+  and one stale count; `./bin/aps lint plans`
+- **Identified From:** anvil-001 survey 2026-12-21: stored counts there are
+  refreshed by `scripts/aps/index-counts.mjs` and never edited in feature
+  PRs. This module's own roll-up count is hand-written.
+- **Files:** `cli/src/lint.rs`, `lib/rules/module.sh`,
+  `lib/rules/Module.psm1`, `docs/usage.md`
+- **Confidence:** medium
+- **Dependencies:** CIB-016
+- **Notes:** Does not overlap with PROG-003, which discourages index `N/M`
+  cells for journal modules; this item checks counts inside other modules
+  (D-013). A write mode that refreshes the count is out of scope here.
+
+### CIB-021: Scope release-intent metadata on work items
+
+- **Status:** Draft
+- **Intent:** Decide whether APS should let a work item say that merged work
+  must not ship yet, and under what condition it may.
+- **Expected Outcome:** A recorded decision on optional `Release intent:`
+  (`candidate | hold | never`) and `Hold condition:` fields: either a scoped
+  follow-up item in which `aps release` lists held items separately from what
+  ships, or a decision that these stay project-local, with the reason.
+- **Validation:** Decision recorded in this module's `## Decisions`; any
+  follow-up item passes `./bin/aps lint plans`
+- **Identified From:** anvil-001 survey 2026-12-21: about 200 items carry
+  `changeType` and `releaseIntent`, 29 carry `holdCondition`.
+- **Confidence:** low
+- **Dependencies:** none
+- **Results:** Decided on 2026-12-24 to support both as optional fields (D-014).
+  The build is scoped as REL-006, which needs a design first. `changeType`,
+  `releaseScope`, and `releaseNote` stay project-local.
+
+### CIB-022: Document triage fields for standing intake modules
+
+- **Status:** Draft
+- **Intent:** Give standing intake modules a shared way to say how bad an item
+  is and whether it should be picked up now.
+- **Expected Outcome:** `aps-rules.md` and the module documentation describe
+  optional `Priority:` and `Currency:` work-item fields with a small suggested
+  vocabulary, as guidance for standing modules only. `Priority:` suggests
+  `high | medium | low`. No template gains a
+  required field and lint does not check the values.
+- **Validation:** `npx markdownlint-cli "**/*.md"`; `./bin/aps lint plans`
+- **Identified From:** anvil-001 survey 2026-12-21: 427 items carry
+  `Priority:` (P0–P3) and 123 carry `Currency:`
+  (`current | next-cut | backlog | stale`).
+- **Files:** `scaffold/plans/aps-rules.md`, `docs/`
+- **Confidence:** low
+- **Dependencies:** none
+- **Notes:** The `Priority:` vocabulary is decided in D-015. Ordering
+  `aps next` by these fields is out of scope.
+
+### CIB-023: Document cross-module callout conventions
+
+- **Status:** Draft
+- **Intent:** Give authors one documented way to point from an item or module
+  to related work in another module.
+- **Expected Outcome:** `aps-rules.md` lists `Coordinates with:`,
+  `Supersedes:`, and `Superseded by:` as optional prose callouts, says they do
+  not affect dependency resolution, and says to sweep them when the work
+  closes.
+- **Validation:** `npx markdownlint-cli "**/*.md"`; `./bin/aps lint plans`
+- **Identified From:** anvil-001 survey 2026-12-21: 137 uses of
+  `Coordinates with:`. This module's intake rules already rely on
+  `Superseded by:` without it being defined anywhere.
+- **Files:** `scaffold/plans/aps-rules.md`
+- **Confidence:** medium
+- **Dependencies:** none
 
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 15/16 work items Complete
+- **Progress:** 15/23 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -636,6 +789,9 @@ is promoted back to the relevant module.
   state, D-049) completed on 2026-12-19; its verification found CIB-016
   (orchestration ignores terminal header suffixes), now Draft. CIB-015 (index
   module links confined to the plan root, ISS-002) completed on 2026-12-19.
+  CIB-017 through CIB-023 were added as Draft on 2026-12-21 from a survey of
+  anvil-001's deviations from canonical APS, and CIB-016 was widened to cover
+  `Released` / `Shipped` in the Status field.
 
 ## Decisions
 
@@ -680,6 +836,25 @@ is promoted back to the relevant module.
   stable. An exact pin in `rust-toolchain.toml`, mirrored in the workflows and
   enforced by `test/run.sh`, makes local and CI clippy identical; the cost is a
   deliberate bump of both together.
+- **D-010:** `Released` / `Shipped` — _decided 2026-12-24: they count as
+  `Complete` for dependencies._ `aps-rules.md` already allows them as terminal
+  compaction. Applies to CIB-016.
+- **D-011:** Closed without delivery — _decided 2026-12-24: one state,
+  `Superseded`, with `Removed` as an alias; it does not satisfy
+  dependencies._ The dependant's premise is gone, so a person should re-point or
+  close it. The alias lets existing anvil-001 items work without edits.
+  Applies to CIB-017.
+- **D-012:** Stale `Files:` audit — _decided 2026-12-24: `(new)` after a path
+  marks one the item will create, and there is no baseline file._ This repo's
+  plans already use `(new)`, and the finding is advisory. Applies to CIB-018.
+- **D-013:** Stated counts — _decided 2026-12-24: CIB-020 skips journal-mode
+  modules._ PROG-003 owns those.
+- **D-014:** Release intent — _decided 2026-12-24: support optional
+  `Release intent:` and `Hold condition:` fields._ About 200 anvil-001 items
+  already carry an intent. REL-006 owns the design and build. Resolves CIB-021.
+- **D-015:** Work-item `Priority:` — _decided 2026-12-24: suggest
+  `high | medium | low`._ The templates already use it. Lint does not check
+  the values, so projects using P0–P3 can keep them. Applies to CIB-022.
 
 ## Notes
 
