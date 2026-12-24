@@ -41,6 +41,7 @@ struct ItemFacts {
 /// `graph_root` supplies the dependency graph and may be a federated parent;
 /// only items under `tree`'s own `modules/` directory are considered.
 fn plan_pass(graph_root: &Path, tree: &Path, module_filter: &str) -> Result<Pass, String> {
+    check_readable(graph_root)?;
     let mut graph = PlanGraph::load(graph_root)?;
     let (report, known_ids) = lint::lint_target_with_ids(&tree.to_string_lossy())?;
     let module_dir = tree.join("modules");
@@ -124,6 +125,22 @@ fn plan_pass(graph_root: &Path, tree: &Path, module_filter: &str) -> Result<Pass
         pass.skipped.push((item.clone(), reasons));
     }
     Ok(pass)
+}
+
+/// Fail when any plan file in the federation cannot be read
+/// (`orch_check_readable`). Judging a plan with a part missing could promote too
+/// much.
+fn check_readable(graph_root: &Path) -> Result<(), String> {
+    for root in next::plan_roots(graph_root) {
+        let mut files = parser::find_aps_files(&root);
+        if strip_slash(&root.to_string_lossy()) == "plans" {
+            files.extend(parser::find_aps_files(Path::new("designs")));
+        }
+        if let Some(file) = files.iter().find(|file| fs::File::open(file).is_err()) {
+            return Err(format!("Cannot read {file}"));
+        }
+    }
+    Ok(())
 }
 
 /// The status to assume for an item whose Status lines do not give one answer:

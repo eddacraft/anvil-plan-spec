@@ -715,6 +715,27 @@ full stop, means no dependencies in Rust and bash.
 
 ---
 
+### ISS-029: Promotion accepts some values that a person would call unfinished
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-24 |
+| Module     | PROMO      |
+| Work Item  | PROMO-002  |
+
+**Context:** `aps promote` treats `(TBD)`, `TBC`, `N/A`, `<command>`, and
+`- [ ] TBD` as filled-in fields, and `Dependencies: ?` as none. A field value
+separated from its name by a blank line is not read. `Open question:`
+(singular) is not a gate. Rust skips a module file that is not valid UTF-8,
+without a message; bash reads it.
+
+**Impact:** An unfinished item written this way can be promoted. The preview
+shows it first, unless the automatic setting is on.
+
+---
+
 ### ISS-028: The template's commented example is read as a real work item
 
 | Field      | Value      |

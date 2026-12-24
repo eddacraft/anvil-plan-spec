@@ -298,7 +298,8 @@ a `- **Promoted:** auto YYYY-MM-DD` line. To undo one, set the status back to
 `Draft` and keep that line: it stops the item being promoted again. Delete the
 line to allow it.
 
-The command exits 0 whether or not anything is eligible. It covers only the plan
+The command exits 0 whether or not anything is eligible, and 1 for an unknown
+module, a plan file it cannot read, or a failed write. It covers only the plan
 it is pointed at; use `--plans` for a child plan. PowerShell has no `promote`
 command, as with `next` and `start`.
 

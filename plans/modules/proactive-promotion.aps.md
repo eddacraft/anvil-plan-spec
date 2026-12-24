@@ -96,7 +96,7 @@ The contract is in the
 - **Verification mapping:** plans/verification/PROMO.mapping.json
 - **Results:** Rust and bash match on output, exit codes, and files for every
   eligibility case and a multi-step scenario. Also fixed `Dependencies: none`
-  (ISS-025); found ISS-026 to ISS-028. Evidence:
+  (ISS-025); found ISS-026 to ISS-029. Evidence:
   [PROMO.evidence.md](../execution/PROMO.evidence.md)
 - **Files:** `cli/src/{promote,main,orchestrate,next,parser}.rs`, `bin/aps`,
   `lib/orchestrate.sh`, `test/promote.sh`, `test/fixtures/`

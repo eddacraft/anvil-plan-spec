@@ -171,6 +171,8 @@ An item is eligible when:
   only `None`, `N/A`, or `-` clears it
 - it has not been promoted automatically before
 - its ID is defined only once in the plan
+- it is unambiguous: one `Status:` and at most one `Dependencies:` line, and no
+  unclosed code block or comment, or one that could pass for plan text
 
 Run `aps promote` to preview the result and see why each other item is held.
 To undo a promotion, set the status back to `Draft` and keep the `Promoted:`

@@ -144,6 +144,37 @@ Promoted 5 items to Ready:
   fi
   chmod u+w "$DIR/plans/modules/beta.aps.md"
 
+  # A plan file that cannot be read stops the pass, not the completion.
+  local hidden
+  for hidden in plans/designs/x.design.md plans/modules/beta.aps.md designs/y.design.md; do
+    fresh
+    mkdir -p "$DIR/plans/designs" "$DIR/designs"
+    printf '# X\n' | tee "$DIR/plans/designs/x.design.md" > "$DIR/designs/y.design.md"
+    chmod a-r "$DIR/$hidden"
+    [[ ! -r "$DIR/$hidden" ]] || continue
+    run complete ALPHA-001 --learning x
+    expect "unreadable $hidden: complete exit code" 0 "$RC"
+    expect "unreadable $hidden: last line of stderr" "warning: Cannot read $hidden" "$(tail -n 1 <<<"$ERR")"
+    expect "unreadable $hidden: completion kept" "Complete:" "$(status_of ALPHA-001)"
+    expect "unreadable $hidden: nothing promoted" Draft "$(status_of ALPHA-002)"
+    run promote --apply
+    expect "unreadable $hidden: apply exit code" 1 "$RC"
+    expect "unreadable $hidden: apply message" "error: Cannot read $hidden" "$ERR"
+    expect "unreadable $hidden: apply wrote nothing" Draft "$(status_of ALPHA-002)"
+    chmod u+r "$DIR/$hidden"
+  done
+
+  # A decision in a sibling designs/ directory counts, with or without a slash.
+  for value in plans plans/; do
+    fresh
+    mkdir -p "$DIR/designs"
+    printf '# Y\n\n- **D-777:** Agreed\n' > "$DIR/designs/y.design.md"
+    sed -i.bak "s/^- \*\*Dependencies:\*\* none/- **Dependencies:** D-777/" "$DIR/plans/modules/alpha.aps.md"
+    rm "$DIR/plans/modules/alpha.aps.md.bak"
+    run complete ALPHA-001 --learning x --plans "$value"
+    expect "sibling designs with --plans $value" Ready "$(status_of ALPHA-007)"
+  done
+
   # A write that cannot finish leaves the plan file as it was.
   fresh
   chmod a-w "$DIR/plans/modules"
