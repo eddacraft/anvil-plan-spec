@@ -17,6 +17,7 @@ mod migrate;
 mod next;
 mod orchestrate;
 mod parser;
+mod promote;
 mod release;
 mod rollup;
 mod scaffold;
@@ -149,6 +150,17 @@ enum Command {
         /// under (untagged)
         #[arg(long)]
         by_package: bool,
+    },
+    /// Move eligible Draft work items to Ready (previews unless --apply)
+    Promote {
+        /// Optional module ID or file name (e.g. AUTH or auth)
+        module: Option<String>,
+        /// Write the changes (default: preview)
+        #[arg(long)]
+        apply: bool,
+        /// Plan root directory (default: plans)
+        #[arg(long, value_name = "DIR")]
+        plans: Option<String>,
     },
     /// Mark a Ready work item as In Progress and write its context package
     Start {
@@ -416,6 +428,18 @@ fn main() {
             // --dry-run is the default and always wins over --apply if both given.
             let apply = apply && !dry_run;
             std::process::exit(migrate::cmd_migrate(&start, apply, yes));
+        }
+        Some(Command::Promote {
+            module,
+            apply,
+            plans,
+        }) => {
+            let resolved = resolve_plans(plans, cli.strict, "aps promote");
+            std::process::exit(promote::cmd_promote(
+                &resolved,
+                module.as_deref().unwrap_or(""),
+                apply,
+            ));
         }
         Some(Command::Start { id, plans, child }) => {
             let resolved = resolve_plans(plans, cli.strict, "aps start");

@@ -20,6 +20,8 @@ pub enum RewriteMode {
     Status,
     /// Insert a `- **Learning:** "..."` line after Validation.
     Learning,
+    /// Set Status to Ready and insert `- **Promoted:** auto <value>` below it.
+    Promote,
 }
 
 /// `^- \*\*[A-Za-z][^*]*:\*\*` — a `- **Field:**` metadata line.
@@ -45,8 +47,10 @@ fn flush_target(buffer: &[String], mode: RewriteMode, value: &str) -> Vec<String
     let mut status_idx = None;
     let mut validation_idx = None;
     let mut last_meta: isize = -1;
+    let fenced = parser::fence_mask(buffer);
     for (i, line) in buffer.iter().enumerate() {
-        if line.starts_with("- **Status:**") {
+        // The first Status outside a code block, matching the readers.
+        if status_idx.is_none() && !fenced[i] && line.starts_with("- **Status:**") {
             status_idx = Some(i);
         }
         if line.starts_with("- **Validation:**") {
@@ -60,11 +64,22 @@ fn flush_target(buffer: &[String], mode: RewriteMode, value: &str) -> Vec<String
     }
 
     match mode {
+        RewriteMode::Promote => {
+            let mut out = buffer.to_vec();
+            // Eligibility requires a Status line, so there is always one here.
+            if let Some(si) = status_idx {
+                let eol = if out[si].ends_with('\r') { "\r" } else { "" };
+                out[si] = format!("- **Status:** Ready{eol}");
+                out.insert(si + 1, format!("- **Promoted:** auto {value}{eol}"));
+            }
+            out
+        }
         RewriteMode::Status => {
             let status_line = format!("- **Status:** {value}");
             if let Some(si) = status_idx {
                 let mut out = buffer.to_vec();
-                out[si] = status_line;
+                let eol = if out[si].ends_with('\r') { "\r" } else { "" };
+                out[si] = format!("{status_line}{eol}");
                 return out;
             }
             let last_meta = if last_meta < 0 {
@@ -119,8 +134,18 @@ pub fn rewrite_work_item(
     let mut out: Vec<String> = Vec::with_capacity(lines.len() + 1);
     let mut buffer: Vec<String> = Vec::new();
     let mut in_target = false;
+    let fenced = parser::fence_mask(&lines);
 
-    for line in lines {
+    for (index, line) in lines.into_iter().enumerate() {
+        // Headings inside code blocks neither start nor end an item (ISS-001).
+        if fenced[index] {
+            if in_target {
+                buffer.push(line);
+            } else {
+                out.push(line);
+            }
+            continue;
+        }
         if line.starts_with("### ") {
             if in_target {
                 out.extend(flush_target(&buffer, mode, value));
@@ -466,6 +491,7 @@ pub fn cmd_complete(
         println!("Learning recorded for {resolved_id}");
     }
     println!("File: {file}");
+    crate::promote::after_complete(root, &file);
     0
 }
 

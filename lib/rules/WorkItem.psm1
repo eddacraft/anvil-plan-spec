@@ -131,6 +131,33 @@ function Test-W018TerminalValidation {
     }
 }
 
+# W024: Ready work item that still has Open questions (PROMO-001). Ready
+# authorises execution, so the decision is owed first. Any value except None,
+# N/A, or - on its own counts, and so does an empty field.
+function Test-W024ReadyQuestions {
+    param([string]$File, [string]$ItemHeader, [int]$ItemLine)
+
+    $fence = $false
+    $plain = @(foreach ($line in (Get-ApsWorkItemContent -FilePath $File -StartLine $ItemLine)) {
+        if ($line -match '^(```|~~~)') { $fence = -not $fence; continue }
+        if (-not $fence) { $line }
+    })
+
+    $status = @($plain | Where-Object { $_ -cmatch '^- \*\*Status:\*\*' })
+    if ($status.Count -eq 0 -or $status[0] -cnotmatch '^- \*\*Status:\*\*\s*Ready') { return }
+
+    for ($i = 0; $i -lt $plain.Count; $i++) {
+        if ($plain[$i] -notmatch '^- \*\*\s*open questions\s*(:\*\*|\*\*:)(.*)$') { continue }
+        $value = $Matches[2].Trim().TrimEnd('.')
+        $continued = ($i + 1 -lt $plain.Count) -and ($plain[$i + 1] -match '^[ \t]+\S')
+        if ($continued -or $value -notin @('None', 'N/A', '-')) {
+            Add-ApsResult -Path $File -Type "warning" -Code "W024" `
+                -Message "$ItemHeader`: Ready with unresolved Open questions" -Line "$ItemLine"
+            return
+        }
+    }
+}
+
 # Lint all work items in a file
 function Invoke-ApsWorkItemLint {
     param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{})
@@ -162,6 +189,7 @@ function Invoke-ApsWorkItemLint {
         }
         Test-W003Dependencies -File $File -ItemLine $item.LineNumber -AllIds $allIds -TreeIds $TreeIds -ChildIds $ChildIds
         Test-W018TerminalValidation -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber -ModuleStatus $moduleStatus
+        Test-W024ReadyQuestions -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber
     }
 
     return (-not $hasErrors)

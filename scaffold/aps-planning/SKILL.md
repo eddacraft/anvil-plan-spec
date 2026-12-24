@@ -170,7 +170,8 @@ a work item appears to be complete:
 
 Rules:
 
-- **Never auto-update** work item status. Always ask first.
+- **Never auto-update** work item status. Always ask first, except for
+  promotion in a project that opted in (see Promotion).
 - Keep suggestions to one sentence plus the validation command.
 - Do not repeat a suggestion the user has already declined or deferred.
 - Maximum one suggestion per natural pause.
@@ -280,6 +281,7 @@ When the installed CLI is current for the project, prefer its read-only
 surfaces over reimplementing them:
 
 - `aps next` for selection;
+- `aps promote` (without `--apply`) for what holds Draft items back;
 - `aps graph` for dependencies;
 - `aps audit` for validation-backed reconciliation; and
 - `aps doctor` for project/toolchain health.
@@ -291,6 +293,21 @@ For authorised canonical transitions, prefer `aps start <ID>` and `aps complete
 records the optional `Merged` state; release closeout (`aps release close`)
 or a plain `aps complete` advances it to `Complete`. Other post-merge states
 (`Released`, `Shipped`) remain direct, evidence-backed plan bookkeeping.
+
+## Promotion
+
+A `Draft` item becomes `Ready` by human decision. A project can make that a
+standing decision with `proactive_promote: true` in `.aps/config.yml`.
+
+- **Setting on:** run `aps promote --apply` after changing plan items and when
+  `aps next` finds nothing. No further approval is needed for what it promotes.
+  Tell the user what was promoted and which held items need a decision.
+- **Setting off or absent:** `aps promote` is a read-only preview. Run it with
+  `--apply` only when the user asks.
+
+Never make an item pass by removing an `Approval Gate:`, dropping an unanswered
+`Open questions:` entry, deleting a `Promoted:` line, or changing a module's
+status. Do not set `Ready` by hand in place of the command.
 
 ## Plan Creation / Modification
 
@@ -309,7 +326,8 @@ When the user asks to create or modify a plan:
 
 - **Interrupt mid-flow** -- never break the user's concentration with APS info
 - **Auto-edit plan files** -- always ask before writing status changes, except
-  current-item reconciliation explicitly delegated by an active loop skill
+  current-item reconciliation explicitly delegated by an active loop skill, and
+  promotion when the project sets `proactive_promote: true`
 - **Run validation during active work** -- validation runs only at session
   boundaries or on explicit request
 - **Slow down the commit/PR workflow** -- reconciliation never gates commits or pushes

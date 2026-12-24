@@ -1,0 +1,22 @@
+expect: hold CASE-001 | Expected Outcome is not filled in
+# CASE Module
+
+| ID | Owner | Status |
+| --- | --- | --- |
+| CASE | @t | Ready |
+
+**Last reviewed:** 2026-12-24
+
+## Purpose
+
+Fixture.
+
+## Work Items
+
+### CASE-001: Item CASE-001
+
+- **Status:** Draft
+- **Intent:** Do the thing
+- **Expected Outcome:** TODO: write this
+- **Validation:** `true`
+

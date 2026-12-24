@@ -475,6 +475,60 @@ pub fn discover_project(start: &Path) -> Option<ProjectConfig> {
     None
 }
 
+/// The `proactive_promote` project setting (PROMO-003).
+#[derive(Debug, PartialEq, Eq)]
+pub enum ProactivePromote {
+    On,
+    Off,
+    /// Present but neither true nor false; callers warn and treat it as off.
+    Invalid(String),
+}
+
+/// Read `proactive_promote` for the plan tree at `tree`. The setting covers only
+/// the tree that the same config file names in `plans_dir`, so a child plan or an
+/// unrelated `--plans` tree is off unless a config of its own enables it.
+pub fn proactive_promote(tree: &Path) -> ProactivePromote {
+    let Ok(tree) = tree.canonicalize() else {
+        return ProactivePromote::Off;
+    };
+    let Some(project) = tree.parent().and_then(discover_project) else {
+        return ProactivePromote::Off;
+    };
+    let plans_dir = project.plans_dir.as_deref().unwrap_or("plans");
+    if project.root.join(plans_dir).canonicalize().ok() != Some(tree) {
+        return ProactivePromote::Off;
+    }
+    let text = std::fs::read_to_string(project.root.join(".aps/config.yml")).unwrap_or_default();
+    parse_proactive_promote(&text)
+}
+
+fn parse_proactive_promote(text: &str) -> ProactivePromote {
+    let Some(raw) = text
+        .lines()
+        .find_map(|line| line.strip_prefix("proactive_promote:"))
+    else {
+        return ProactivePromote::Off;
+    };
+    let raw = raw.trim();
+    let value = match raw.chars().next() {
+        Some(quote @ ('"' | '\'')) => raw[1..].split(quote).next().unwrap_or(""),
+        _ => {
+            // A YAML comment starts at a `#` that follows whitespace.
+            let end = raw
+                .char_indices()
+                .find(|&(at, c)| c == '#' && (at == 0 || raw[..at].ends_with([' ', '\t'])))
+                .map_or(raw.len(), |(at, _)| at);
+            &raw[..end]
+        }
+    }
+    .trim();
+    match value.to_ascii_lowercase().as_str() {
+        "true" => ProactivePromote::On,
+        "" | "false" => ProactivePromote::Off,
+        _ => ProactivePromote::Invalid(value.to_string()),
+    }
+}
+
 /// Resolve the effective plans directory for a project-scoped command:
 ///   APS_PLANS (MCP/manual override) > discovered plans_dir > "plans".
 pub fn default_plans(start: &Path) -> String {

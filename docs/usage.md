@@ -115,6 +115,7 @@ Files ending in `.aps.md` keep their normal APS validation rules.
 | W021 | Index          | Module ID defined in more than one child tree of a federated monorepo — a warning because IDs remain bare per tree, but orchestration resolves each status within its owning child |
 | W022 | Module         | A `Packages:` scope tag (metadata-table column or work-item field) that resolves to no workspace directory — checked as given plus `packages/<entry>` and `apps/<entry>`; silent unless the workspace has a `packages/` or `apps/` directory (tagged monorepo tier, see [docs/monorepo.md](./monorepo.md)) |
 | W023 | Module         | A `Reasoning:` level (metadata-table column or work-item field) outside the canonical `low \| medium \| high \| max` vocabulary (case-insensitive) — the field is optional, only a present, malformed value warns; `Model:` is never vocabulary-checked |
+| W024 | Work Item      | Status is `Ready` but the item still has unresolved `Open questions:` (anything except `None`, `N/A`, or `-`; an empty field counts) |
 
 > **Nested plans (monorepos).** When `aps lint` is pointed at a federated
 > **parent** `index.aps.md` (one with a `## Child Plans` section), it follows
@@ -207,6 +208,7 @@ dependency checks; `Proposed` maps to `Draft` (module not actionable until
 | Command        | Transition enforced                                     |
 | -------------- | ------------------------------------------------------- |
 | `aps next`     | None — read-only                                        |
+| `aps promote`  | Draft → Ready for eligible items; previews unless `--apply` |
 | `aps start`    | Ready → In Progress (dependencies Complete or Merged)   |
 | `aps complete` | In Progress or Merged → Complete; `--merged`: In Progress → Merged |
 | `aps graph`    | None — read-only                                        |
@@ -232,7 +234,8 @@ $ aps next --by-package      # Whole ready queue, grouped by package
 
 `next` walks every work item across every module, picks the first whose status
 is `Ready` and whose dependencies (work-item IDs _and_ module IDs) all resolve
-to Complete. Decision dependencies (`D-NNN`) are treated as resolved inline in
+to Complete. `Dependencies: none` means no dependencies, in any letter case.
+Decision dependencies (`D-NNN`) are treated as resolved inline in
 the plan text. Items in `Complete`, `Draft` (including `Proposed`), or
 `Blocked` modules are skipped.
 
@@ -252,6 +255,67 @@ metadata table as a module-wide default the items inherit. `Reasoning` takes
 `low | medium | high | max` (**W023** warns on anything else); `Model` is a
 free-form identifier. Unset hints show as `None`; the line is omitted when
 neither is set.
+
+### `aps promote [module]` — fill the Ready queue
+
+```bash
+$ aps promote
+Would promote 1 item to Ready:
+  AUTH-004: Add session audit log
+
+Skipped 1 Draft item:
+  AUTH-005: Support single sign-on
+    - has Open questions
+    - depends on AUTH-009 (not found)
+
+Preview only. Run again with --apply to write.
+
+$ aps promote --apply    # Write the changes
+$ aps promote auth       # Only one module
+```
+
+`promote` moves every eligible `Draft` item to `Ready` and lists each condition
+that holds the others back. An item is eligible when:
+
+- its status is exactly `Draft` or `Proposed`; a note after it holds the item
+- its module is `Ready` or `In Progress`
+- Intent, Expected Outcome, and Validation are filled in (`TBD`, `TODO`, and
+  template placeholders do not count), and lint reports nothing against the item
+- every dependency is `Ready` or further along, and `Dependencies:` holds only
+  references. A dependency need not be finished, because `aps next` waits for it
+- every decision (`D-NNN`) it depends on is recorded somewhere in the plan
+- it has no `Open questions:` or `Approval Gate:`. An empty field counts; only
+  `None`, `N/A`, or `-` clears it
+- it has not been promoted automatically before
+- its ID is defined only once in that plan
+
+Items that depend on each other in a chain are promoted together. Promotion adds
+a `- **Promoted:** auto YYYY-MM-DD` line. To undo one, set the status back to
+`Draft` and keep that line: it stops the item being promoted again. Delete the
+line to allow it.
+
+The command exits 0 whether or not anything is eligible. It covers only the plan
+it is pointed at; use `--plans` for a child plan. PowerShell has no `promote`
+command, as with `next` and `start`.
+
+#### Promote automatically
+
+```yaml
+# .aps/config.yml
+proactive_promote: true   # default: false
+```
+
+This is a standing approval for every eligible item, including items drafted by
+agents. With it on, each successful `aps complete` also promotes whatever is
+eligible, and the planner and conductor agents run `aps promote --apply` when
+they change the plan or find nothing ready. Modules are never promoted, so
+approving a module is what allows work in it.
+
+The setting covers only the plan named by `plans_dir` in the same file. If a
+promotion fails, the completion still stands and a warning is printed.
+
+> **Before turning it on**, run `aps promote` and read the list. Questions
+> written in `Notes:` are not detected; move them to `Open questions:` first.
 
 ### `aps start <ID>` — start a work item
 

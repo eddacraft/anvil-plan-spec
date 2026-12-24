@@ -539,6 +539,57 @@ pub fn field_value(content: &[&str], field: &str) -> String {
     out.join("\n")
 }
 
+/// An item's lines with ``` / ~~~ blocks removed (`orch_plain_content`).
+pub fn outside_fences<'a>(content: &[&'a str]) -> Vec<&'a str> {
+    let mut fence = false;
+    content
+        .iter()
+        .filter(|line| {
+            if line.starts_with("```") || line.starts_with("~~~") {
+                fence = !fence;
+                return false;
+            }
+            !fence
+        })
+        .copied()
+        .collect()
+}
+
+/// The value after a `- **Name:**` or `- **Name**:` label, matching the name in
+/// any letter case. `None` when the line is not that field.
+fn field_line_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    let body = line.strip_prefix("- **")?;
+    let (label, rest) = body.split_once("**")?;
+    let (label, value) = match label.strip_suffix(':') {
+        Some(label) => (label, rest),
+        None => (label, rest.strip_prefix(':')?),
+    };
+    label.trim().eq_ignore_ascii_case(name).then_some(value)
+}
+
+/// True when the item carries the field at all, whatever its value.
+pub fn has_field(content: &[&str], name: &str) -> bool {
+    content
+        .iter()
+        .any(|line| field_line_value(line, name).is_some())
+}
+
+/// True when a gate field (`Open questions:`, `Approval Gate:`) holds an item
+/// back. Only `None`, `N/A`, or `-` on its own clears it, so an empty field
+/// still counts (PROMO design D-007).
+pub fn gate_is_set(content: &[&str], name: &str) -> bool {
+    content.iter().enumerate().any(|(index, line)| {
+        let Some(value) = field_line_value(line, name) else {
+            return false;
+        };
+        let value = value.trim().trim_end_matches('.').to_ascii_lowercase();
+        let continued = content
+            .get(index + 1)
+            .is_some_and(|next| next.starts_with([' ', '\t']) && !next.trim().is_empty());
+        continued || !matches!(value.as_str(), "none" | "n/a" | "-")
+    })
+}
+
 /// Normalize a status string (`orch_normalize_status`): strip leading
 /// non-letters, then prefix-match the known states.
 pub fn normalize_status(raw: &str, fallback: &str) -> String {

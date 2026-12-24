@@ -5,7 +5,7 @@
 | Status  | Active     |
 | Owner   | @aneki     |
 | Created | 2025-12-31 |
-| Updated | 2026-10-23 |
+| Updated | 2026-12-24 |
 
 ## Problem
 
@@ -88,6 +88,7 @@ release narratives live in [`plans/releases/`](./releases/).
 | [team-coordination](./modules/team-coordination.aps.md) | Multi-human, multi-agent claims, handoffs, and visibility | Draft |
 | [progress-journal](./modules/progress-journal.aps.md) | Standing modules, create-only progress journals, computed counts | Draft |
 | [work-surfaces](./modules/work-surfaces.aps.md) | GitHub/Linear/Jira tracker interoperability, Slack/Teams overlays, optional adoption | Draft |
+| [proactive-promotion](./modules/proactive-promotion.aps.md) | Opt-in promotion of eligible Draft items to keep a Ready backlog | In Progress |
 | [cli-redesign](./modules/cli-redesign.aps.md)         | Solo/team CLI command rethink, binary upgrade, harness expansion | In Progress |
 | [monorepo](./modules/monorepo.aps.md)         | Nested index.aps.md plans, federated lint + orchestration | Complete |
 | [package-views](./modules/package-views.aps.md) | CLI tooling for the tagged monorepo tier (`Packages:` lint, next filter, generated views) | Complete |
@@ -161,3 +162,4 @@ These are explicitly out of scope:
 - **D-047:** `Model:` / `Reasoning:` routing hints — _decided 2026-09-07: optional-but-preferred work-item fields plus inheritable module metadata columns telling a harness which AI model should execute an item and at what reasoning level (`low | medium | high | max`, W023-validated; `Model` free-form). Surfaced by `aps next` and `aps export`, landed three-way per D-039. See [spec.aps.md](./modules/spec.aps.md) SPEC-002_
 - **D-048:** Explore optional work surfaces — _decided 2026-10-22; expanded 2026-10-23: Draft SURF evaluates GitHub Issues/optional Projects as the technical reference, Linear as the usability benchmark and Jira Cloud as enterprise interoperability, with Slack and Microsoft Teams as independent conversational overlays. Real-user tests and a common safety/UX scorecard determine whether a team should adopt a preferred tracker; no winner, live migration, agent runtime or provider-specific adapter is pre-authorised. Public APS must not bundle eddaskills, Anvil, a hosted controller or a required vendor integration. See [work-surfaces.aps.md](./modules/work-surfaces.aps.md) and [the draft design](./designs/2026-10-22-work-surfaces.design.md)._
 - **D-049:** Optional `Merged` work-item state — _decided 2026-12-19: `Merged` (merged to the integration branch, not yet released) becomes an optional work-item state recognised by orchestration in Rust and bash, matching anvil-001's lifecycle. It satisfies dependencies like `Complete`, cannot be restarted, is verified by `aps audit` like `Complete`, is set with `aps complete <ID> --merged`, and advances to `Complete` via a plain `aps complete` or `aps release close`. The canonical flow and minimal templates are unchanged; projects that do not separate merge from completion never see it. `Released` / `Shipped` stay compaction markers. PowerShell has no orchestration surface, so lint (which already treated `Merged` as terminal) is its whole share. See [continuous-improvement-backlog.aps.md](./modules/continuous-improvement-backlog.aps.md) CIB-014._
+- **D-050:** Explore opt-in proactive promotion — _decided 2026-12-24: add PROMO as a Draft module. A `proactive_promote` setting, off by default, acts as a standing human approval: Draft items that pass a fixed eligibility check become `Ready`, including items drafted by agents, but only inside modules a human has already approved. `aps next` stays read-only. See [proactive-promotion.aps.md](./modules/proactive-promotion.aps.md) and [the draft design](./designs/2026-12-24-proactive-promotion.design.md)._

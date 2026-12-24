@@ -100,6 +100,10 @@ $APS lint "$PROJECT_ROOT/plans/" > /dev/null 2>&1 && pass || fail "our own plans
 echo -n "Test: orchestrate (next/start/complete)... "
 bash "$SCRIPT_DIR/orchestrate.sh" > /dev/null 2>&1 && pass || fail "orchestrate tests failed"
 
+# Test 16a: Promotion and the proactive_promote setting (PROMO)
+echo -n "Test: promote (eligibility output, setting, failures)... "
+bash "$SCRIPT_DIR/promote.sh" > /dev/null 2>&1 && pass || fail "promote tests failed"
+
 # Test 16b: Nested-plan orchestration (MONO-003) — federated traversal,
 # child scoping, and cross-tree reference resolution.
 echo -n "Test: orchestrate nested (federated next/start/graph/audit)... "

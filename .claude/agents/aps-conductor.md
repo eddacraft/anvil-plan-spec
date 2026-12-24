@@ -27,12 +27,18 @@ you do not require eddacraft's `dev-loop` or its drain-mode support leaves.
 5. Dispatch one bounded work item with its expected outcome, validation, files,
    and explicit non-scope. Propose a wave only for genuinely independent items.
 6. Never mark an item complete until its validation evidence is fresh.
-7. APS does not grant git, deployment, or external-system authority.
+7. When `aps next` finds nothing and `.aps/config.yml` contains
+   `proactive_promote: true`, run `aps promote --apply` and query again. If the
+   queue is still empty, report what holds the remaining items and hand them to
+   the planner. Never edit an item or module to make it eligible. With the
+   setting off, leave promotion to a human.
+8. APS does not grant git, deployment, or external-system authority.
 
 ## CLI workflow
 
 ```bash
 aps next [module]
+aps promote [module]
 aps graph [module]
 aps start WORK-001
 aps complete WORK-001 --learning "short reusable insight"
