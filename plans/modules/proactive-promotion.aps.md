@@ -58,7 +58,7 @@ The contract is in the
 
 ### PROMO-001: Define the promotion rules and fields
 
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-24
 - **Intent:** Give authors and tools one definition of when a Draft item may
   become Ready.
 - **Expected Outcome:** `aps-rules.md` and `docs/usage.md` describe the
@@ -82,7 +82,7 @@ The contract is in the
 
 ### PROMO-002: Add the promote command
 
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-24
 - **Intent:** Promote every eligible Draft item in one step and explain the
   rest.
 - **Expected Outcome:** `aps promote [module]` lists what it would promote and
@@ -105,7 +105,7 @@ The contract is in the
 
 ### PROMO-003: Add the proactive setting
 
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-24
 - **Intent:** Let a project keep its queue filled by standing policy.
 - **Expected Outcome:** With `proactive_promote: true`, a successful
   `aps complete` runs a promotion pass and prints what it promoted. With the
@@ -127,7 +127,7 @@ The contract is in the
 
 ### PROMO-004: Teach agents to prepare and promote items
 
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-24
 - **Intent:** Turn skipped Draft items into eligible ones, or into clear
   questions for a person.
 - **Expected Outcome:** With the setting on, the planner prepares skipped items

@@ -130,6 +130,7 @@ Changes with the setting off:
   PROMO@4 to PROMO@7. They are covered by PROMO@8.
 - A second verification of commit `7b766d2` found that bash stopped with an error
   when a plan file was unreadable. Both CLIs now report it and promote nothing.
-  Its other, minor findings are fixed or logged in ISS-029.
+  Its other, minor findings are fixed or logged in ISS-029. Minor findings
+  from the check that followed are in ISS-030 to ISS-032.
 - Known limit: on a module table with CRLF line endings the bash CLI holds every
   item, while Rust reads it (ISS-026).
