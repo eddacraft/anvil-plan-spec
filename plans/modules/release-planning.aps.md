@@ -2,9 +2,9 @@
 
 | ID  | Type      | Owner  | Priority | Status      |
 | --- | --------- | ------ | -------- | ----------- |
-| REL | Conductor | @aneki | medium   | Complete    |
+| REL | Conductor | @aneki | medium   | In Progress |
 
-**Last reviewed:** 2026-12-19
+**Last reviewed:** 2026-12-24
 
 ## Purpose
 
@@ -53,6 +53,7 @@ The pattern is generic enough to extract.
 - Optional `aps release` subcommand: `new`, `status`, `notes` (generates
   draft release notes by enumerating completed work items since last release)
 - Documentation and example based on the anvil-001 v0.3.0-beta plan
+- Optional release-intent fields that keep merged work out of a release (REL-006)
 
 ## Out of Scope
 
@@ -329,6 +330,26 @@ The pattern is generic enough to extract.
   than reusing the private one in `lint.rs`; deliberate small duplication to
   fold together next time that file is open.
 
+### REL-006: Hold merged work back from a release
+
+- **Status:** Draft
+- **Intent:** Let a work item say that merged work must not ship yet, and what
+  has to happen first.
+- **Expected Outcome:** Work items accept optional `Release intent:`
+  (`candidate | hold | never`) and `Hold condition:` fields. `aps release`
+  lists held items separately from what ships, and `aps release close` does not
+  mark them released. Items without the fields behave as they do today. All
+  three CLIs agree.
+- **Validation:** `cargo test --manifest-path cli/Cargo.toml release`;
+  `bash test/release-parity.sh` over a fixture with a candidate, a held, and a
+  never-ship item
+- **Identified From:** CIB-021 and its decision D-014, 2026-12-24
+- **Files:** `cli/src/release.rs`, `lib/release.sh`, `lib/Release.psm1`,
+  `scaffold/plans/aps-rules.md`, `docs/release-planning.md`
+- **Approval Gate:** The owner approves a short design covering both fields
+- **Confidence:** medium
+- **Dependencies:** REL-005
+
 ## Execution Strategy
 
 ### Wave 1: Template + scaffold (parallel)
@@ -345,6 +366,10 @@ The pattern is generic enough to extract.
 
 - REL-005: `aps release` subcommand — promoted 2026-07-13 (closeout scope
   added from the v0.5.0 + anvil-001 field reports)
+
+### Wave 4: Release intent
+
+- REL-006: Hold merged work back from a release — needs a design first
 
 ## Notes
 

@@ -64,7 +64,7 @@ APS needs continued development to:
 
 | Module                                                                  | Purpose                                                     | Status      |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------- | ----------- |
-| [release-planning](./modules/release-planning.aps.md)                   | Release plan template, scaffold, `aps lint` rules, and docs | Complete    |
+| [release-planning](./modules/release-planning.aps.md)                   | Release plan template, scaffold, `aps lint` rules, and docs | In Progress |
 | [continuous-improvement](./modules/continuous-improvement-backlog.aps.md) | Standing intake for small cross-module correctness fixes    | In Progress |
 
 ### Compound-Engineering (Complete)
