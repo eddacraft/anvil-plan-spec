@@ -100,7 +100,7 @@ that is defined once, and a module dependency a status with no note.
 Like every APS field, these count only as `- **Name:**` at the start of a line. A
 `###` subheading does not end the search for a gate. A `##` heading ends the item,
 and other HTML such as `<pre>` is not interpreted. A decision counts as recorded
-wherever its `D-NNN` appears in the plan, as in lint.
+when the plan has a `- **D-NNN:**` entry for it, as in lint.
 
 Questions left in `Notes:` cannot be detected reliably, which
 is why they need a field.

@@ -1494,6 +1494,23 @@ orch_unclear_statuses() {
   ' "$1"
 }
 
+# Fail with a message in ORCH_PROMOTE_ERROR when any plan file in the federation at
+# $1 cannot be read. Judging a plan with a part missing could promote too much.
+orch_check_readable() {
+  local root file
+  while IFS= read -r root; do
+    while IFS= read -r file; do
+      if [[ ! -r "$file" ]]; then
+        ORCH_PROMOTE_ERROR="Cannot read $file"
+        return 1
+      fi
+    done < <(
+      find_aps_files "$root"
+      if [[ "${root%/}" == "plans" && -d "designs" ]]; then find_aps_files "designs"; fi
+    )
+  done < <(orch_plan_roots "$1" 2>/dev/null)
+}
+
 # Lint the given files against the plan tree at $1, leaving findings in
 # FILE_RESULTS and the tree's known IDs in APS_TREE_IDS. Collects the same files
 # as cmd_lint so both report the same findings.
@@ -1504,7 +1521,7 @@ orch_promote_lint() {
   while IFS= read -r file; do
     files+=("$file")
   done < <(find_aps_files "$tree")
-  if [[ "$tree" == "plans" && -d "designs" ]]; then
+  if [[ "${tree%/}" == "plans" && -d "designs" ]]; then
     while IFS= read -r file; do
       files+=("$file")
     done < <(find_aps_files "designs")
@@ -1854,6 +1871,10 @@ EOF
   fi
   while [[ "$plan_root" == ?*/ ]]; do plan_root="${plan_root%/}"; done
 
+  if ! orch_check_readable "$plan_root"; then
+    error "$ORCH_PROMOTE_ERROR"
+    return 1
+  fi
   orch_reset_state
   orch_load_work_items "$plan_root" "true" || {
     error "No modules directory found: $plan_root/modules"
@@ -1952,6 +1973,11 @@ orch_promote_after_complete() {
       ;;
     *) return 0 ;;
   esac
+
+  if ! orch_check_readable "$plan_root"; then
+    warn "$ORCH_PROMOTE_ERROR"
+    return 0
+  fi
 
   # Reload: the completion just changed a status.
   orch_reset_state
