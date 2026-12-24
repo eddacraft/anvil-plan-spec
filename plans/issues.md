@@ -715,6 +715,64 @@ full stop, means no dependencies in Rust and bash.
 
 ---
 
+### ISS-032: Promotion skips folders it cannot read without saying so
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-24 |
+| Module     | PROMO      |
+| Work Item  | PROMO-002  |
+
+**Context:** `aps promote` stops when a plan file cannot be read, but both CLIs skip
+an unreadable folder, such as `plans/designs/` or a child plan, without a
+message.
+
+**Impact:** Items that do not depend on anything in that folder are still
+promoted, and nobody is told that part of the plan was not checked.
+
+---
+
+### ISS-031: Rust will not promote when a plan path is not valid UTF-8
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-24 |
+| Module     | PROMO      |
+| Work Item  | PROMO-002  |
+
+**Context:** The Rust CLI opens a converted copy of the path, so a readable file
+whose name or folder is not valid UTF-8 is reported as unreadable. Rust
+`aps lint` already did the same. Bash reads the file.
+
+**Impact:** Rust `aps promote` exits 1 and promotes nothing; bash promotes. Rust
+fails safe.
+
+---
+
+### ISS-030: Bash promotion misses files when `plans` is a symbolic link
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-24 |
+| Module     | PROMO      |
+| Work Item  | PROMO-002  |
+
+**Context:** The bash CLI's `find` does not follow a `plans` symbolic link, so it
+builds no plan-wide ID index and does not check that plan files are readable.
+Rust follows the link. Bash `aps lint plans` already fails on such a tree.
+
+**Impact:** Bash holds items that depend on a decision or item in another file,
+which Rust promotes. If a file under the link is unreadable, bash still promotes
+eligible items; Rust warns and promotes nothing.
+
+---
+
 ### ISS-029: Promotion accepts some values that a person would call unfinished
 
 | Field      | Value      |
