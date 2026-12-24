@@ -46,7 +46,7 @@ pub fn satisfies_dependency(status: &str) -> bool {
 /// punctuation, or `none` in any letter case (ISS-025).
 pub fn deps_none(deps: &str) -> bool {
     let trimmed = deps.trim();
-    !trimmed.chars().any(|c| c.is_ascii_alphanumeric())
+    !trimmed.chars().any(char::is_alphanumeric)
         || trimmed.trim_end_matches('.').eq_ignore_ascii_case("none")
 }
 
@@ -98,10 +98,17 @@ fn child_name(root: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// Stands in for the status of an ID that is defined more than once.
+pub const DUPLICATE: &str = "defined more than once";
+
 #[derive(Debug, Default)]
 pub struct PlanGraph {
     pub items: Vec<WorkItem>,
     pub module_statuses: HashMap<String, String>,
+    /// Status text exactly as each module file has it, keyed like
+    /// `module_statuses`. Holds [`DUPLICATE`] when two files share an ID, and
+    /// `unclear` when an example in the file could pass for its module table.
+    pub module_claims: HashMap<String, String>,
     /// Module-level `Packages:` metadata column, keyed like `module_statuses`.
     pub module_packages: HashMap<String, String>,
     /// Module-level `Model` metadata column, keyed like `module_statuses`.
@@ -172,8 +179,18 @@ impl PlanGraph {
                         })
                         .unwrap_or_default()
                 });
-                let module_status =
-                    parser::normalize_status(plan.status().as_deref().unwrap_or(""), "Draft");
+                let status = plan.status().unwrap_or_default();
+                let module_status = parser::normalize_status(&status, "Draft");
+                let claim = if parser::commented_items(&plan.lines).is_some() {
+                    status
+                } else {
+                    "unclear".to_string()
+                };
+                graph
+                    .module_claims
+                    .entry(module_status_key(&module_id, &child))
+                    .and_modify(|claim| *claim = DUPLICATE.to_string())
+                    .or_insert(claim);
                 graph
                     .module_statuses
                     .insert(module_status_key(&module_id, &child), module_status);
@@ -285,6 +302,20 @@ impl PlanGraph {
             .or_else(|| self.module_statuses.get(module))
             .map(String::as_str)
             .unwrap_or("Unknown")
+    }
+
+    /// Like [`Self::module_status`], but with any note kept, so that only a plain
+    /// status compares equal (`orch_module_claim`).
+    pub fn module_claim(&self, module: &str, self_child: &str) -> &str {
+        let claim = self
+            .module_claims
+            .get(&module_status_key(module, self_child))
+            .or_else(|| self.module_claims.get(module));
+        match claim.map(|claim| claim.trim()) {
+            Some("") => "Draft",
+            Some(claim) => claim,
+            None => self.module_status(module, self_child),
+        }
     }
 
     /// `orch_deps_complete`. `self_child` is the depending item's child tree,

@@ -1,0 +1,22 @@
+expect: hold CASE-001 | has a second Status line, or one in a code block or under a subheading
+# CASE Module
+
+| ID | Owner | Status |
+| --- | --- | --- |
+| CASE | @t | Ready |
+
+**Last reviewed:** 2026-12-24
+
+## Purpose
+
+Fixture.
+
+## Work Items
+
+### CASE-001: Item CASE-001
+
+- **Status:** Draft
+- **Intent:** Do the thing
+- **Expected Outcome:** The thing is done
+- **Validation:** `true`
+- **Status:** Blocked: waiting on legal

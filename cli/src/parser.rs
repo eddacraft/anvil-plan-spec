@@ -555,6 +555,110 @@ pub fn outside_fences<'a>(content: &[&'a str]) -> Vec<&'a str> {
         .collect()
 }
 
+/// Compare what a Markdown renderer shows with what the simple line-based readers
+/// here take as plan text (`orch_check_structure`). The readers know only code
+/// blocks that start at the beginning of a line, toggle on every fence, look for
+/// the module table everywhere, and do not know HTML comments.
+///
+/// Returns the 1-based lines of work item headings inside comments, such as the
+/// format example in the module templates: those are not real items. Returns
+/// `None` when the two could disagree about a real item or the module table: an
+/// unclosed block or comment; a block holding another fence or a module table; an
+/// indented block holding a heading or field; or a comment that holds a fence, a
+/// module table, or text that changes the item around it.
+pub fn commented_items(lines: &[String]) -> Option<Vec<usize>> {
+    enum Inside {
+        Fence(char, usize, bool),
+        Comment,
+    }
+    let mut inside = None;
+    let mut commented = Vec::new();
+    // Whether a real item is open, and whether a comment has cut it short for
+    // the readers.
+    let (mut in_item, mut cut) = (false, false);
+    for (index, line) in lines.iter().enumerate() {
+        let text = line.trim_start_matches([' ', '\t']);
+        let indented = text.len() != line.len();
+        let fence = ['`', '~'].into_iter().find_map(|mark| {
+            let rest = text.trim_start_matches(mark);
+            let length = text.len() - rest.len();
+            (length >= 3).then_some((mark, length, rest))
+        });
+        let table = is_id_header_row(line);
+        let field = line.starts_with("- **");
+        let read_as_plan =
+            table || field || !indented && (fence.is_some() || line.starts_with('#'));
+        let item = line.starts_with("### ") && parse_work_item_id(line).is_some();
+        let section = line.starts_with("## ");
+        match inside {
+            None => {
+                if let Some((mark, length, rest)) = fence {
+                    // Backticks after the marks make it inline code, not a block.
+                    if mark == '~' || !rest.contains('`') {
+                        inside = Some(Inside::Fence(mark, length, indented));
+                        continue;
+                    }
+                    if !indented {
+                        return None;
+                    }
+                }
+                if item || section {
+                    (in_item, cut) = (item, false);
+                } else if field && in_item && cut {
+                    return None;
+                }
+                if opens_comment(line) {
+                    inside = Some(Inside::Comment);
+                }
+            }
+            Some(Inside::Fence(mark, length, opened_indented)) => match fence {
+                Some((m, n, rest)) if m == mark && n >= length && rest.trim().is_empty() => {
+                    if indented != opened_indented {
+                        return None;
+                    }
+                    inside = None;
+                }
+                Some(_) if !indented => return None,
+                _ if table || opened_indented && read_as_plan => return None,
+                _ => {}
+            },
+            Some(Inside::Comment) => {
+                if table || fence.is_some() && !indented {
+                    return None;
+                }
+                if in_item && !cut {
+                    if field || line.starts_with("### ") && !item {
+                        return None;
+                    }
+                    cut = item || section;
+                }
+                if item {
+                    commented.push(index + 1);
+                }
+                if let Some((_, after)) = line.split_once("-->") {
+                    inside = opens_comment(after).then_some(Inside::Comment);
+                }
+            }
+        }
+    }
+    inside.is_none().then_some(commented)
+}
+
+/// True when a line starts an HTML comment that does not end on it. Text in
+/// inline code does not count.
+fn opens_comment(line: &str) -> bool {
+    let parts: Vec<&str> = line.split('`').collect();
+    let last = parts.len() - 1;
+    let text: String = parts
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| i % 2 == 0 || *i == last)
+        .map(|(_, part)| *part)
+        .collect();
+    text.rsplit_once("<!--")
+        .is_some_and(|(_, after)| !after.contains("-->"))
+}
+
 /// The value after a `- **Name:**` or `- **Name**:` label, matching the name in
 /// any letter case. `None` when the line is not that field.
 fn field_line_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {

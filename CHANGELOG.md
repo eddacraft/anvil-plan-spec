@@ -19,10 +19,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   now means no dependencies. Previously only `None` did, and `aps next` never
   offered the item.
 
-- **Status edits hit the right line (PROMO-002)** — `aps start` and
-  `aps complete` no longer edit an example inside a code block, keep CRLF line
-  endings, and in bash keep the file's permissions and missing final newline.
-
 - **Index module links stay inside the plan root (CIB-015, ISS-002)** — W019
   and `aps audit` A004 now report a `## Modules` link that is absolute or
   climbs above the index directory as outside the plan root, without probing

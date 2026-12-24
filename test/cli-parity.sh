@@ -301,6 +301,9 @@ for case_file in "$SCRIPT_DIR"/fixtures/promote-cases/*.case; do
   promote_step "$PROMOTE_TMP/$name" "$name" promote
   promote_step "$PROMOTE_TMP/$name" "$name" promote --apply
   promote_step "$PROMOTE_TMP/$name" "$name" next
+  # Non-Latin text must read the same whatever the locale.
+  LC_ALL=C promote_step "$PROMOTE_TMP/$name" "$name (LC_ALL=C)" next
+  LC_ALL=C promote_step "$PROMOTE_TMP/$name" "$name (LC_ALL=C)" promote
 done
 
 run_promote_scenario() {

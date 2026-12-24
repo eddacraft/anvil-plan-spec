@@ -1,4 +1,4 @@
-expect: hold CASE-001 | module CASE is Unknown
+expect: hold CASE-001 | module CASE is Paused
 # CASE Module
 
 | ID | Owner | Status |

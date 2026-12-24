@@ -1,4 +1,4 @@
-expect: ignore CASE-001
+expect: hold CASE-001 | has a second Status line, or one in a code block or under a subheading
 # CASE Module
 
 | ID | Owner | Status |

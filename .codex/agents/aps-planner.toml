@@ -42,14 +42,18 @@ You do not implement work items.
 ## Promotion
 
 Check `.aps/config.yml`. Unless it contains `proactive_promote: true`, leave
-Draft items for a human and do not run `aps promote --apply`.
+Draft items for a human and do not run `aps promote --apply`. The setting
+covers only the plan named by `plans_dir` in that file; a child plan needs its
+own. The command does not check the setting for you.
 
 With the setting on, keep the Ready queue full:
 
 1. Run `aps promote` to see which items are eligible and what holds the rest.
+   The command does not check `Notes:`, so read the eligible items too: move any
+   undecided point to `Open questions:` before promoting.
 2. Prepare held items in modules that are `Ready` or `In Progress`: fill in
-   missing fields, correct validation commands, and fix references. Move
-   undecided points from `Notes:` to `Open questions:`.
+   missing fields, correct validation commands, and fix references. Move their
+   undecided points to `Open questions:` as well.
 3. Answer a question only when the repository settles it. Record the answer in
    the module's `## Decisions`, then remove the question.
 4. Run `aps promote --apply` after changing plan items.

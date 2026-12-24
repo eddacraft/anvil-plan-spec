@@ -278,11 +278,15 @@ $ aps promote auth       # Only one module
 that holds the others back. An item is eligible when:
 
 - its status is exactly `Draft` or `Proposed`; a note after it holds the item
-- its module is `Ready` or `In Progress`
+- its module is exactly `Ready` or `In Progress`; a note after it holds the item
 - Intent, Expected Outcome, and Validation are filled in (`TBD`, `TODO`, and
   template placeholders do not count), and lint reports nothing against the item
-- every dependency is `Ready` or further along, and `Dependencies:` holds only
-  references. A dependency need not be finished, because `aps next` waits for it
+- it has one `Status:` line and at most one `Dependencies:` line, outside any
+  code block and above any `###` subheading, and its module file has no code
+  block or HTML comment that is unclosed or could be mistaken for plan text
+- every dependency is `Ready` or further along (a module with a note after its
+  status does not count, nor does an ID defined twice), and `Dependencies:`
+  holds only references. A dependency need not be finished, because `aps next` waits for it
 - every decision (`D-NNN`) it depends on is recorded somewhere in the plan
 - it has no `Open questions:` or `Approval Gate:`. An empty field counts; only
   `None`, `N/A`, or `-` clears it

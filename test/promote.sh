@@ -144,6 +144,27 @@ Promoted 5 items to Ready:
   fi
   chmod u+w "$DIR/plans/modules/beta.aps.md"
 
+  # A write that cannot finish leaves the plan file as it was.
+  fresh
+  chmod a-w "$DIR/plans/modules"
+  if [[ ! -w "$DIR/plans/modules" ]]; then
+    run promote alpha --apply
+    expect "unwritable directory exit code" 1 "$RC"
+    diff -r "$FIXTURE/plans" "$DIR/plans" || fail "a failed write changed the plan"
+  fi
+  chmod u+w "$DIR/plans/modules"
+  if [[ "$CLI" == bash ]]; then
+    mkdir -p "$WORK_DIR/shim"
+    # Copies part of a file, then fails, as on a full disk.
+    printf '#!/bin/sh\n[ -f "$1" ] && head -c 100 "$1"\nexit 1\n' > "$WORK_DIR/shim/cat"
+    chmod +x "$WORK_DIR/shim/cat"
+    RC=0
+    (cd "$DIR" && PATH="$WORK_DIR/shim:$PATH" "$APS" promote alpha --apply) >/dev/null 2>"$WORK_DIR/err" || RC=$?
+    expect "failed copy exit code" 1 "$RC"
+    grep -q "Cannot promote ALPHA-002" "$WORK_DIR/err" || fail "failed copy message: $(cat "$WORK_DIR/err")"
+    diff -r "$FIXTURE/plans" "$DIR/plans" || fail "a failed copy changed the plan"
+  fi
+
   # none, None and None. mean no dependencies in next, start and promote.
   for value in none None None. NONE; do
     fresh

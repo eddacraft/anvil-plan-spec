@@ -72,7 +72,7 @@ Fixture.
 ```markdown
 ### ALPHA-006: Lookalike heading
 
-- **Status:** Blocked: example only
+- **Approval Gate:** example only
 ```
 
 ### ALPHA-008: Item ALPHA-008

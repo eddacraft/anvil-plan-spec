@@ -715,6 +715,47 @@ full stop, means no dependencies in Rust and bash.
 
 ---
 
+### ISS-028: The template's commented example is read as a real work item
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Medium     |
+| Discovered | 2026-12-24 |
+| Module     | ORCH       |
+| Work Item  | PROMO-002  |
+
+**Context:** `scaffold/plans/modules/.module.template.md` and
+`.simple.template.md` show the work item format inside an HTML comment, with a
+`### MOD-001:` heading at the start of a line. The CLIs do not recognise
+comments, and an item with no Status counts as Ready.
+
+**Impact:** In a Ready module that keeps the comment, `aps next` offers the
+example. If a real item has the same ID, `aps start` may act on the example.
+`aps promote` ignores the example, and holds a real item that shares its ID.
+
+---
+
+### ISS-027: Status lines inside code blocks are read and written inconsistently
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-24 |
+| Module     | ORCH       |
+| Work Item  | PROMO-002  |
+
+**Context:** When an item contains an example `- **Status:**` line in a code
+block, `aps next` reads the first Status line and `aps start`, `aps complete`,
+and `aps release close` rewrite the last. Neither looks at code blocks. All
+three CLIs agree, so a fix has to change them together.
+
+**Impact:** The example can be read as the item's status, or edited in its place.
+`aps promote` is not affected: it holds such items.
+
+---
+
 ### ISS-026: The bash module-table reader does not accept CRLF
 
 | Field      | Value      |

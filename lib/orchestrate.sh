@@ -20,6 +20,10 @@ declare -a ORCH_ITEM_PACKAGES=()
 declare -a ORCH_ITEM_MODEL=()
 declare -a ORCH_ITEM_REASONING=()
 declare -A ORCH_MODULE_STATUSES=()
+declare -A ORCH_MODULE_CLAIMS=()
+declare -A ORCH_MODULE_FILES=()
+declare -A ORCH_UNCLEAR_STATUS=()
+declare -A ORCH_PLAIN_FILES=()
 # Module-level Packages: metadata column, keyed like ORCH_MODULE_STATUSES.
 declare -A ORCH_MODULE_PACKAGES=()
 # Module-level Model / Reasoning metadata columns, keyed like ORCH_MODULE_STATUSES.
@@ -39,6 +43,8 @@ orch_reset_state() {
   ORCH_ITEM_MODEL=()
   ORCH_ITEM_REASONING=()
   ORCH_MODULE_STATUSES=()
+  ORCH_MODULE_CLAIMS=()
+  ORCH_MODULE_FILES=()
   ORCH_MODULE_PACKAGES=()
   ORCH_MODULE_MODEL=()
   ORCH_MODULE_REASONING=()
@@ -153,6 +159,26 @@ orch_module_status() {
   fi
   key=$(orch_module_status_key "$module")
   printf '%s' "${ORCH_MODULE_STATUSES[$key]:-Unknown}"
+}
+
+# Like orch_module_status, but with any note kept, so that only a plain status
+# compares equal. ORCH_MODULE_CLAIMS holds each module file's status text, or
+# "defined more than once" when two files share an ID. The claim is unclear when
+# an example in the file could pass for its module table.
+orch_module_claim() {
+  local module="$1" child="${2:-}" key claim
+  for key in "$(orch_module_status_key "$module" "$child")" "$(orch_module_status_key "$module")"; do
+    if [[ -n "${ORCH_MODULE_CLAIMS["$key"]+x}" ]]; then
+      claim=$(orch_trim "${ORCH_MODULE_CLAIMS["$key"]}")
+      if [[ "$claim" != "defined more than once" ]] \
+        && ! orch_check_structure "${ORCH_MODULE_FILES["$key"]}" >/dev/null; then
+        claim="unclear"
+      fi
+      printf '%s' "${claim:-Draft}"
+      return 0
+    fi
+  done
+  orch_module_status "$module" "$child"
 }
 
 orch_trim() {
@@ -364,9 +390,10 @@ orch_load_root_work_items() {
 
   local file
   while IFS= read -r file; do
-    local module_id module_status module_packages module_model module_reasoning
+    local module_id module_status module_claim module_key module_packages module_model module_reasoning
     module_id=$(get_module_id "$file")
     module_status=$(get_status "$file")
+    module_claim="$module_status"
     module_status=$(orch_normalize_status "$module_status" "Draft")
     module_packages=$(get_module_packages "$file")
     module_model=$(get_module_model "$file")
@@ -374,6 +401,10 @@ orch_load_root_work_items() {
 
     [[ -n "$module_id" ]] || module_id=$(basename "$file" .aps.md | tr '[:lower:]' '[:upper:]')
     orch_set_module_status "$module_id" "$module_status" "$child_name"
+    module_key=$(orch_module_status_key "$module_id" "$child_name")
+    [[ -z "${ORCH_MODULE_CLAIMS["$module_key"]+x}" ]] || module_claim="defined more than once"
+    ORCH_MODULE_CLAIMS["$module_key"]="$module_claim"
+    ORCH_MODULE_FILES["$module_key"]="$file"
     ORCH_MODULE_PACKAGES["$(orch_module_status_key "$module_id" "$child_name")"]="$module_packages"
     ORCH_MODULE_MODEL["$(orch_module_status_key "$module_id" "$child_name")"]="$module_model"
     ORCH_MODULE_REASONING["$(orch_module_status_key "$module_id" "$child_name")"]="$module_reasoning"
@@ -411,7 +442,7 @@ orch_load_root_work_items() {
       ORCH_ITEM_MODEL+=("$(orch_field_value "$content" "Model")")
       ORCH_ITEM_REASONING+=("$(orch_field_value "$content" "Reasoning")")
     done <<< "$(get_work_items "$file")"
-  done < <(find "$module_dir" -type f -name "*.aps.md" ! -name ".*" 2>/dev/null | LC_ALL=C sort)
+  done < <(find "$module_dir" -type f -name "*.aps.md" ! -name ".*" 2>/dev/null | sort)
 }
 
 # Load work items across a whole federation: the given root plus every child
@@ -488,12 +519,26 @@ orch_dependency_complete() {
   [[ "$module_status" == "Complete" ]]
 }
 
+# True when text holds a letter or digit in any script. Works on bytes, because
+# [[:alnum:]] misses non-Latin letters when the locale is C.
+orch_has_letters() {
+  local LC_ALL=C text="$1" mark
+  [[ "$text" =~ [A-Za-z0-9] ]] && return 0
+  # Non-ASCII punctuation, symbols, spaces and emoji are not letters.
+  for mark in $'\xe2'?? $'\xe3\x80'? $'\xef\xbc'[$'\x80'-$'\x8f'] $'\xef\xb8'? $'\xc2'? $'\xf0\x9f'??; do
+    # shellcheck disable=SC2295 # mark is a pattern
+    text="${text//$mark/}"
+  done
+  text="${text//[$'\x01'-$'\x7f']/}"
+  [[ -n "$text" ]]
+}
+
 # True when a Dependencies: value means "no dependencies": empty, only
 # punctuation, or none in any letter case (ISS-025).
 orch_deps_none() {
   local deps
   deps=$(orch_trim "$1")
-  [[ "$deps" =~ [A-Za-z0-9] ]] || return 0
+  orch_has_letters "$deps" || return 0
   while [[ "$deps" == *. ]]; do deps="${deps%.}"; done
   [[ "${deps,,}" == "none" ]]
 }
@@ -811,24 +856,20 @@ orch_rewrite_work_item() {
       return buffer[idx] ~ /^[[:space:]]+[^[:space:]]/
     }
 
-    function flush_target(   i, status_line, learning_line, status_idx, last_meta, validation_idx, insert_idx, block, eol) {
+    function flush_target(   i, status_line, learning_line, status_idx, last_meta, validation_idx, insert_idx, eol) {
       status_idx = -1
-      block = 0
       validation_idx = -1
       last_meta = -1
       for (i = 0; i < bcount; i++) {
-        # The first Status outside a code block, matching the readers.
-        if (buffer[i] ~ /^(```|~~~)/) block = !block
-        else if (!block && status_idx < 0 && buffer[i] ~ /^- \*\*Status:\*\*/) status_idx = i
+        if (buffer[i] ~ /^- \*\*Status:\*\*/) status_idx = i
         if (buffer[i] ~ /^- \*\*Validation:\*\*/) validation_idx = i
         if (meta_line(i)) last_meta = i
         else if (continuation_line(i) && last_meta >= 0) last_meta = i
       }
 
-      eol = (status_idx >= 0 && buffer[status_idx] ~ /\r$/) ? "\r" : ""
-
-      # Eligibility requires a Status line, so promotion always finds one.
+      # Eligibility requires exactly one Status line, outside code blocks.
       if (mode == "promote" && status_idx >= 0) {
+        eol = (buffer[status_idx] ~ /\r$/) ? "\r" : ""
         for (i = 0; i < bcount; i++) {
           if (i != status_idx) { print buffer[i]; continue }
           print "- **Status:** Ready" eol
@@ -841,7 +882,7 @@ orch_rewrite_work_item() {
       if (mode == "status") {
         status_line = "- **Status:** " value
         if (status_idx >= 0) {
-          buffer[status_idx] = status_line eol
+          buffer[status_idx] = status_line
           emit_buffer()
           return
         }
@@ -920,19 +961,35 @@ orch_rewrite_work_item() {
     }
   ' "$file" > "$tmp" || { rm -f "$tmp"; error "Rewrite failed for $id in $file"; return 1; }
 
-  # Write through the existing file so its mode survives, and keep a missing
-  # final newline missing (awk always adds one). Both match the Rust CLI.
-  if [[ ! -w "$file" ]]; then
-    rm -f "$tmp"
-    error "Rewrite failed for $id in $file"
-    return 1
+  if [[ "$mode" == "promote" ]]; then
+    # awk always ends the file with a newline; keep a missing one missing.
+    if [[ -n "$(tail -c 1 "$file")" ]]; then
+      if ! printf '%s' "$(cat "$tmp")" > "$tmp.eof" || ! mv "$tmp.eof" "$tmp"; then
+        rm -f "$tmp" "$tmp.eof"
+        error "Rewrite failed for $id in $file"
+        return 1
+      fi
+    fi
+    orch_replace_file "$tmp" "$file" || { error "Rewrite failed for $id in $file"; return 1; }
+    return 0
   fi
-  if [[ -n "$(tail -c 1 "$file")" ]]; then
-    printf '%s' "$(cat "$tmp")" > "$file"
-  else
-    cat "$tmp" > "$file"
+
+  mv "$tmp" "$file"
+}
+
+# Replace file $2 with the contents of $1 in one step, keeping its permissions,
+# so that a failed write leaves the original intact. Always removes $1.
+orch_replace_file() {
+  local from="$1" file="$2" sibling ok=true
+  sibling="$(dirname "$file")/.$(basename "$file").aps-tmp.$$"
+  # A rename would replace a read-only file; honour its permissions instead.
+  if [[ ! -w "$file" ]] || ! cp -p "$file" "$sibling" 2>/dev/null; then
+    ok=false
+  elif ! cat "$from" > "$sibling" || ! mv -f "$sibling" "$file"; then
+    ok=false
   fi
-  rm -f "$tmp"
+  rm -f "$from" "$sibling"
+  [[ "$ok" == true ]]
 }
 
 orch_rewrite_status() {
@@ -1279,22 +1336,162 @@ orch_gate_is_set() {
   [[ "$(orch_gate_state "$1" "$2")" == *set ]]
 }
 
-# False for a missing or empty value, TBD, TODO, and a bracketed template
-# placeholder such as `[command]`.
+# Split text on ASCII spaces and punctuation and on dashes, printing the words
+# separated by spaces. Other bytes, including every non-Latin letter, count as
+# part of a word, whatever the locale.
+orch_words() {
+  printf '%s' "$1" | LC_ALL=C sed -E 's/—|–/ /g; s/[[:punct:][:space:]]+/ /g' | LC_ALL=C tr '\n' ' ' \
+    | LC_ALL=C sed -E 's/^ +//; s/ +$//; s/ +/ /g'
+}
+
+# False for a missing value, one with no words, TBD or TODO with or without a
+# note, an HTML comment, and a value that opens with a bracketed template
+# placeholder such as [command].
 orch_is_filled_in() {
-  local value
+  local LC_ALL=C value lower after
   value=$(orch_trim "$1")
-  while [[ "$value" == \`* ]]; do value="${value#\`}"; done
-  while [[ "$value" == *\` ]]; do value="${value%\`}"; done
-  value=$(orch_trim "$value")
-  while [[ "$value" == *. ]]; do value="${value%.}"; done
-  value="${value,,}"
-  case "$value" in
-    ""|-|tbd|todo|tbd:*|todo:*) return 1 ;;
-    # [ -f x ] is a shell test, not a placeholder.
-    \[[a-z0-9]*\]) return 1 ;;
-  esac
+  [[ -n "$(orch_words "$value")" ]] || return 1
+  [[ "$value" == "<!--"*"-->" ]] && return 1
+  while [[ "$value" == [\`*_\ $'\t']* ]]; do value="${value#?}"; done
+  lower="${value,,}"
+  [[ "$lower" =~ ^tbd([^a-z0-9]|$) ]] && return 1
+  # "Todo items sync" is a sentence; "todo: decide" and "TODO decide" are not.
+  if [[ "$lower" =~ ^todo([^a-z0-9]|$) ]]; then
+    after=$(orch_trim "${lower#todo}")
+    [[ "$value" == TODO* || ! "$after" =~ ^[a-z0-9] ]] && return 1
+  fi
+  # [ -f x ] is a shell test and [text](url) a link, not placeholders.
+  if [[ "$value" =~ ^\[[A-Za-z0-9] && "$value" == *"]"* ]]; then
+    after="${value#*]}"
+    [[ "$after" == "("* || "$after" == "["* ]] || return 1
+  fi
   return 0
+}
+
+# Compare what a Markdown renderer shows with what the simple line-based readers
+# here take as plan text. The readers know only code blocks that start at the
+# beginning of a line, toggle on every fence, look for the module table
+# everywhere, and do not know HTML comments.
+#
+# Prints the line numbers of work item headings inside comments, such as the
+# format example in the module templates: those are not real items. Returns 1 when
+# the two could disagree about a real item or the module table: an unclosed block
+# or comment; a block holding another fence or a module table; an indented block
+# holding a heading or field; or a comment that holds a fence, a module table, or
+# text that changes the item around it.
+orch_check_structure() {
+  LC_ALL=C awk '
+    # True when text starts an HTML comment that does not end in it. Text in
+    # inline code does not count.
+    function opens_comment(text,   n, i, parts, kept, at) {
+      n = split(text, parts, "`")
+      kept = ""
+      for (i = 1; i <= n; i++) if (i % 2 == 1 || i == n) kept = kept parts[i]
+      if (!index(kept, "<!--")) return 0
+      while ((at = index(kept, "<!--"))) kept = substr(kept, at + 4)
+      return !index(kept, "-->")
+    }
+    {
+      sub(/\r$/, "")
+      text = $0
+      sub(/^[ \t]+/, "", text)
+      indented = (text != $0)
+      size = 0
+      mark = substr(text, 1, 1)
+      if (mark == "`" || mark == "~") while (substr(text, size + 1, 1) == mark) size++
+      rest = substr(text, size + 1)
+      fence = (size >= 3)
+      table = /^\| *ID *\|/
+      field = /^- \*\*/
+      read_as_plan = table || field || (!indented && (fence || /^#/))
+      item = /^### [A-Za-z]+-[0-9]+:/
+      section = /^## /
+    }
+    inside == "" {
+      if (fence) {
+        if (mark == "~" || !index(rest, "`")) {
+          inside = "fence"; opener = mark; opened = size; opened_indented = indented
+          next
+        }
+        if (!indented) { bad = 1; exit }
+      }
+      if (item || section) { in_item = item; cut = 0 }
+      else if (field && in_item && cut) { bad = 1; exit }
+      if (opens_comment($0)) inside = "comment"
+      next
+    }
+    inside == "fence" {
+      if (fence && mark == opener && size >= opened && rest ~ /^[[:space:]]*$/) {
+        if (indented != opened_indented) { bad = 1; exit }
+        inside = ""
+      } else if ((fence && !indented) || table || (opened_indented && read_as_plan)) {
+        bad = 1; exit
+      }
+      next
+    }
+    {
+      if (table || (fence && !indented)) { bad = 1; exit }
+      if (in_item && !cut) {
+        if (field || (/^### / && !item)) { bad = 1; exit }
+        cut = (item || section)
+      }
+      if (item) commented = commented NR "\n"
+      at = index($0, "-->")
+      if (at && !opens_comment(substr($0, at + 3))) inside = ""
+    }
+    END {
+      if (bad || inside != "") exit 1
+      printf "%s", commented
+    }
+  ' "$1"
+}
+
+# The first value of a field, as Rust reads it. orch_field_value joins repeats.
+orch_first_value() {
+  local head
+  head=$(awk -v prefix="- **$2:**" 'index($0, prefix) == 1 && seen++ { exit } { print }' <<<"$1")
+  orch_field_value "$head" "$2"
+}
+
+# Everything from an item heading to the next item or section, without code
+# blocks. Other readers stop at any ### heading, which could cut off a field that
+# holds the item.
+orch_whole_item() {
+  awk -v start="$2" '
+    { sub(/\r$/, "") }
+    NR <= start { next }
+    /^(```|~~~)/ { fence = !fence; next }
+    fence { next }
+    /^## / || /^### [A-Za-z]+-[0-9]+:/ { exit }
+    { print }
+  ' "$1"
+}
+
+# For each item in a file whose Status lines do not give one answer (more than
+# one, or any that is indented, inside a code block, or below a ### subheading,
+# where other readers stop), print its line number and the status to assume: Draft if any of them says so, otherwise unclear.
+orch_unclear_statuses() {
+  awk '
+    function flush() {
+      if (start && (all != plain || plain > 1)) print start "\t" (draft ? "Draft" : "unclear")
+      start = all = plain = draft = 0
+    }
+    /^(```|~~~)/ { fence = !fence; next }
+    !fence && /^### [A-Za-z]+-[0-9]+:/ { flush(); start = NR; below = 0; next }
+    !fence && /^## / { flush(); next }
+    !fence && /^### / { below = 1; next }
+    start {
+      line = $0
+      sub(/^[ \t]+/, "", line)
+      if (index(line, "- **Status:**") != 1) next
+      all++
+      if (!fence && !below && line == $0) plain++
+      line = substr(line, 14)
+      sub(/^[^A-Za-z]+/, "", line)
+      if (line ~ /^(Draft|Proposed)/) draft = 1
+    }
+    END { flush() }
+  ' "$1"
 }
 
 # Lint the given files against the plan tree at $1, leaving findings in
@@ -1326,18 +1523,28 @@ orch_promote_lint() {
 orch_promote_fixed_reasons() {
   local i="$1" duplicate="$2" content="$3" status="$4"
   local file="${ORCH_ITEM_FILES[$i]}" line="${ORCH_ITEM_LINES[$i]}"
-  local module="${ORCH_ITEM_MODULES[$i]}" module_status field result rest at last code
+  local module="${ORCH_ITEM_MODULES[$i]}" module_status field result rest at last code gates
 
-  if [[ "$status" != "Draft" && "$status" != "Proposed" ]]; then
+  gates=$(orch_whole_item "$file" "$line")
+
+  if [[ -n "${ORCH_UNCLEAR_STATUS["$file:$line"]:-}" ]]; then
+    echo "has a second Status line, or one in a code block or under a subheading"
+  elif [[ "$status" != "Draft" && "$status" != "Proposed" ]]; then
     echo "Status carries a note"
   fi
-  module_status=$(orch_module_status "$module" "${ORCH_ITEM_CHILDREN[$i]}")
+  if [[ "${ORCH_PLAIN_FILES["$file"]}" != yes ]]; then
+    echo "module file has an unclosed or ambiguous code block or comment"
+  fi
+  # Read from the item's own file and matched exactly: another module may share
+  # the ID, and a note can take the approval back.
+  module_status=$(orch_trim "$(get_status "$file")")
+  module_status="${module_status:-Draft}"
   case "$module_status" in
     Ready|"In Progress") ;;
     *) echo "module $module is $module_status" ;;
   esac
   for field in "Intent" "Expected Outcome" "Validation"; do
-    orch_is_filled_in "$(orch_field_value "$content" "$field")" \
+    orch_is_filled_in "$(orch_first_value "$content" "$field")" \
       || echo "$field is not filled in"
   done
   last=$((line + $(orch_item_content "$file" "$line" | wc -l)))
@@ -1355,12 +1562,30 @@ orch_promote_fixed_reasons() {
       echo "lint $code: ${rest%|*}"
     fi
   done
-  if orch_gate_is_set "$content" "open questions"; then echo "has Open questions"; fi
-  if orch_gate_is_set "$content" "approval gate"; then echo "has an Approval Gate"; fi
-  if [[ -n "$(orch_gate_state "$content" "promoted")" ]]; then
+  if orch_gate_is_set "$gates" "open questions"; then echo "has Open questions"; fi
+  if orch_gate_is_set "$gates" "approval gate"; then echo "has an Approval Gate"; fi
+  if [[ -n "$(orch_gate_state "$gates" "promoted")" ]]; then
     echo "was promoted automatically before"
   fi
+  if (( $(grep -c '^- \*\*Dependencies:\*\*' <<<"$gates") > 1 )) \
+    || [[ $(grep -c '^- \*\*Dependencies:\*\*' <<<"$gates") != $(grep -c '^- \*\*Dependencies:\*\*' <<<"$content") ]]; then
+    echo "has a second Dependencies line, or one under a subheading"
+  fi
   if [[ "$duplicate" == true ]]; then echo "ID is defined more than once"; fi
+}
+
+# Print the index of the one item with ID $2 in child tree $1, or in any tree when
+# $1 is *. Returns 1 when there is none and 2 when there are several.
+orch_find_unique() {
+  local child="$1" id="$2" i found=""
+  for i in "${!ORCH_ITEM_IDS[@]}"; do
+    [[ "${ORCH_ITEM_IDS[$i]}" == "$id" ]] || continue
+    [[ "$child" == "*" || "${ORCH_ITEM_CHILDREN[$i],,}" == "${child,,}" ]] || continue
+    [[ -z "$found" ]] || return 2
+    found="$i"
+  done
+  [[ -n "$found" ]] || return 1
+  printf '%s' "$found"
 }
 
 # Print, one per line, the reasons the dependencies of item $1 keep it in Draft.
@@ -1370,22 +1595,23 @@ orch_promote_dependency_reasons() {
   local i="$1" deps="$2"
   local child="${ORCH_ITEM_CHILDREN[$i]}" words token status idx rc
 
-  orch_deps_none "$deps" && return 0
+  words=$(orch_words "$deps")
+  [[ -z "$words" || "${words,,}" == "none" ]] && return 0
 
-  words=$(printf '%s\n' "$deps" \
-    | sed -E 's/([A-Za-z0-9][A-Za-z0-9-]*:)?[A-Z]+-[0-9]+|[A-Z]{2,}/ /g; s/[^A-Za-z0-9]+/ /g' \
-    | tr '\n' ' ')
-  for token in $words; do
-    [[ "$token" == "and" ]] && continue
+  words=$(orch_words "$(printf '%s\n' "$deps" \
+    | LC_ALL=C sed -E 's/([A-Za-z0-9][A-Za-z0-9-]*:)?[A-Z]+-[0-9]+|[A-Z]{2,}/ /g')")
+  words=" ${words// /  } "
+  words="${words// and /}"
+  if [[ -n "${words// /}" ]]; then
     # shellcheck disable=SC2086 # word splitting collapses the whitespace
-    echo "Dependencies cannot be checked: $(set -f; echo $deps)"
-    break
-  done
+    words=$(set -f; set -- $deps; printf '%s' "$*")
+    echo "Dependencies cannot be checked: $words"
+  fi
 
   while IFS= read -r token; do
     [[ -n "$token" ]] || continue
     if [[ "$token" != *:* && ! "$token" =~ ^[A-Z]+-[0-9]+$ ]]; then
-      status=$(orch_module_status "$token" "$child")
+      status=$(orch_module_claim "$token" "$child")
       case "$status" in
         Ready|"In Progress"|Complete) ;;
         Unknown) echo "depends on module $token (not found)" ;;
@@ -1397,24 +1623,28 @@ orch_promote_dependency_reasons() {
       [[ " ${APS_TREE_IDS:-} " == *" $token "* ]] || echo "depends on $token (not found)"
       continue
     fi
+    # Prefer the item's own tree; another tree counts only when the ID is not
+    # defined there. An ID defined twice has no single status.
     rc=0
     if [[ "$token" == *:* ]]; then
-      idx=$(orch_resolve_ref "$token") || rc=$?
-      [[ $rc -eq 0 ]] || idx=""
+      idx=$(orch_find_unique "${token%%:*}" "${token#*:}") || rc=$?
     else
-      idx=$(orch_resolve_ref "$token" "$child") || rc=$?
-      [[ $rc -eq 0 ]] || idx=$(orch_item_index "$token" || true)
+      idx=$(orch_find_unique "$child" "$token") || rc=$?
+      if [[ $rc -eq 1 ]]; then
+        rc=0
+        idx=$(orch_find_unique "*" "$token") || rc=$?
+      fi
     fi
-    if [[ -z "$idx" ]]; then
-      echo "depends on $token (not found)"
-      continue
-    fi
+    case $rc in
+      1) echo "depends on $token (not found)"; continue ;;
+      2) echo "depends on $token (defined more than once)"; continue ;;
+    esac
     status="${ORCH_ITEM_STATUSES[$idx]}"
     case "$status" in
       Ready|"In Progress"|Merged|Complete) ;;
       *) echo "depends on $token ($status)" ;;
     esac
-  done < <(orch_dep_refs "$deps")
+  done < <(LC_ALL=C orch_dep_refs "$deps")
 }
 
 # Results of the last orch_promote_plan: item indexes in plan order, the reasons
@@ -1428,7 +1658,7 @@ ORCH_PROMOTE_MATCHED=0
 # Expects the graph to be loaded; only items under $1/modules are considered.
 orch_promote_plan() {
   local tree="$1" module_filter="$2"
-  local i content status changed reasons
+  local i file content status changed reasons
   local -A id_counts=() contents=() statuses=() fixed=() wanted=()
   local drafts=()
 
@@ -1437,16 +1667,56 @@ orch_promote_plan() {
   ORCH_SKIP_REASONS=()
   ORCH_PROMOTE_MATCHED=0
 
+  # Other commands read the first Status in an item, whatever surrounds it
+  # (ISS-027). Here only a single plain Status line counts, so that an example or
+  # a stale line never satisfies a dependency.
+  local line examples
+  local -A commented=()
+  ORCH_UNCLEAR_STATUS=()
+  ORCH_PLAIN_FILES=()
   for i in "${!ORCH_ITEM_IDS[@]}"; do
+    file="${ORCH_ITEM_FILES[$i]}"
+    if [[ -z "${ORCH_PLAIN_FILES["$file"]:-}" ]]; then
+      ORCH_PLAIN_FILES["$file"]=no
+      if examples=$(orch_check_structure "$file"); then
+        ORCH_PLAIN_FILES["$file"]=yes
+        while IFS= read -r line; do
+          [[ -z "$line" ]] || commented["$file:$line"]=1
+        done <<<"$examples"
+      fi
+      while IFS=$'\t' read -r line status; do
+        ORCH_UNCLEAR_STATUS["$file:$line"]="$status"
+      done < <(orch_unclear_statuses "$file")
+    fi
+    status="${ORCH_UNCLEAR_STATUS["$file:${ORCH_ITEM_LINES[$i]}"]:-}"
+    if [[ -n "${commented["$file:${ORCH_ITEM_LINES[$i]}"]:-}" ]]; then
+      # An example inside a comment: never promoted, never satisfied.
+      ORCH_ITEM_STATUSES[$i]="unclear"
+    elif [[ -n "$status" ]]; then
+      ORCH_ITEM_STATUSES[$i]="$status"
+    elif [[ "${ORCH_ITEM_STATUSES[$i]}" != "Draft" && "${ORCH_PLAIN_FILES["$file"]}" == no ]]; then
+      ORCH_ITEM_STATUSES[$i]="unclear"
+    fi
+  done
+
+  # Plan order is file order by byte value, as in Rust, whatever the locale.
+  local order=()
+  while IFS=$'\t' read -r _ i; do
+    order+=("$i")
+  done < <(
+    for i in "${!ORCH_ITEM_IDS[@]}"; do
+      printf '%s\t%s\n' "${ORCH_ITEM_FILES[$i]}" "$i"
+    done | LC_ALL=C sort -t $'\t' -k1,1 -k2,2n
+  )
+
+  for i in "${order[@]}"; do
     [[ "${ORCH_ITEM_FILES[$i]}" == "$tree/modules/"* ]] || continue
     id_counts["${ORCH_ITEM_IDS[$i]}"]=$(( ${id_counts["${ORCH_ITEM_IDS[$i]}"]:-0} + 1 ))
     orch_item_matches_module "$i" "$module_filter" || continue
     ORCH_PROMOTE_MATCHED=$((ORCH_PROMOTE_MATCHED + 1))
-    # Cheap first look; the fence-aware status below is authoritative.
-    [[ "${ORCH_ITEM_STATUSES[$i]}" != "Complete" ]] || continue
+    [[ "${ORCH_ITEM_STATUSES[$i]}" == "Draft" ]] || continue
     content=$(orch_plain_content "${ORCH_ITEM_FILES[$i]}" "${ORCH_ITEM_LINES[$i]}")
-    status=$(orch_trim "$(orch_field_value "$content" "Status")")
-    [[ "$(orch_normalize_status "$status" "Ready")" == "Draft" ]] || continue
+    status=$(orch_trim "$(orch_first_value "$content" "Status")")
     drafts+=("$i")
     contents[$i]="$content"
     statuses[$i]="$status"
@@ -1470,7 +1740,7 @@ orch_promote_plan() {
     changed=false
     for i in "${drafts[@]}"; do
       [[ -z "${promoted[$i]:-}" && -z "${fixed[$i]}" ]] || continue
-      reasons=$(orch_promote_dependency_reasons "$i" "$(orch_field_value "${contents[$i]}" "Dependencies")")
+      reasons=$(orch_promote_dependency_reasons "$i" "$(orch_first_value "${contents[$i]}" "Dependencies")")
       [[ -z "$reasons" ]] || continue
       ORCH_ITEM_STATUSES[$i]="Ready"
       promoted[$i]=1
@@ -1484,7 +1754,7 @@ orch_promote_plan() {
       continue
     fi
     ORCH_SKIPPED+=("$i")
-    reasons=$(orch_promote_dependency_reasons "$i" "$(orch_field_value "${contents[$i]}" "Dependencies")")
+    reasons=$(orch_promote_dependency_reasons "$i" "$(orch_first_value "${contents[$i]}" "Dependencies")")
     ORCH_SKIP_REASONS[$i]=$(printf '%s\n%s\n' "${fixed[$i]}" "$reasons" | sed '/^$/d')
   done
 }

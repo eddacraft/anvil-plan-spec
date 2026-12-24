@@ -1,0 +1,31 @@
+expect: hold CASE-001 | has a second Dependencies line, or one under a subheading
+# CASE Module
+
+| ID | Owner | Status |
+| --- | --- | --- |
+| CASE | @t | Ready |
+
+**Last reviewed:** 2026-12-24
+
+## Purpose
+
+Fixture.
+
+## Work Items
+
+### CASE-001: Item CASE-001
+
+- **Status:** Draft
+- **Intent:** Do the thing
+- **Expected Outcome:** The thing is done
+- **Validation:** `true`
+- **Dependencies:** None
+- **Dependencies:** CASE-002
+
+### CASE-002: Item CASE-002
+
+- **Status:** Draft
+- **Intent:** Do the thing
+- **Expected Outcome:** The thing is done
+- **Validation:** `true`
+- **Approval Gate:** the owner approves
