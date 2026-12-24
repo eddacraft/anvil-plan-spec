@@ -1,0 +1,70 @@
+{
+  "format": "obligation-first-verification/profile@1",
+  "name": "anvil-plan-spec",
+  "methods": {
+    "exhaustive-check": {
+      "tool": "cargo test",
+      "version": "rust-toolchain.toml",
+      "invocation": "cd cli && cargo test --locked promote_exhaustive_",
+      "evidence": "plans/execution/PROMO.evidence.md"
+    },
+    "example-test": {
+      "tool": "cargo test, bash and PowerShell",
+      "version": "rust-toolchain.toml; bash 5",
+      "invocation": "(cd cli && cargo test --locked promote) && APS_PWSH=$PWSH_BIN bash test/promote.sh",
+      "evidence": "plans/execution/PROMO.evidence.md"
+    },
+    "equivalence-check": {
+      "tool": "test/cli-parity.sh; valid only when its PowerShell leg ran",
+      "version": "in repository",
+      "invocation": "APS_PWSH=$PWSH_BIN bash test/cli-parity.sh",
+      "evidence": "plans/execution/PROMO.evidence.md"
+    },
+    "simulation": {
+      "tool": "aps-planner agent",
+      "version": "candidate commit",
+      "invocation": "Run the generated planner instructions against a copy of test/fixtures/promote-agent",
+      "evidence": "plans/execution/PROMO.evidence.md"
+    },
+    "acceptance-review": {
+      "tool": "independent verifier",
+      "version": "candidate commit",
+      "invocation": "verify-loop against the pull request head",
+      "evidence": "plans/execution/PROMO.evidence.md"
+    }
+  },
+  "mandatoryChecks": [
+    {
+      "id": "rust-lint",
+      "invocation": "cd cli && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings"
+    },
+    {
+      "id": "rust-tests",
+      "invocation": "cd cli && cargo test --locked"
+    },
+    {
+      "id": "cli-suite",
+      "invocation": "bash test/run.sh"
+    },
+    {
+      "id": "orchestrate",
+      "invocation": "bash test/orchestrate.sh"
+    },
+    {
+      "id": "parity",
+      "invocation": "APS_PWSH=$PWSH_BIN bash test/cli-parity.sh"
+    },
+    {
+      "id": "plan-lint",
+      "invocation": "./bin/aps lint plans"
+    },
+    {
+      "id": "markdown",
+      "invocation": "npx markdownlint-cli \"**/*.md\""
+    },
+    {
+      "id": "ps-parity",
+      "invocation": "$PWSH_BIN ./test/ps-parity.ps1"
+    }
+  ]
+}

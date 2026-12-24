@@ -148,7 +148,7 @@ You're halfway through AUTH-001 and realize you need database migrations.
 
 4. **Status conventions.** The CLI uses four states for work items:
    - `Draft` — not yet ready to start
-   - `Ready` — eligible for `aps start`
+   - `Ready` — eligible for `aps start`; set by hand or by `aps promote`
    - `In Progress` — `aps start` set this
    - `Complete: YYYY-MM-DD` — `aps complete` set this
 

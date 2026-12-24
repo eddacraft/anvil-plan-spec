@@ -1,0 +1,904 @@
+{
+  "format": "obligation-first-verification/mapping@1",
+  "planRevision": "PROMO@3",
+  "author": "lead (Claude Opus 5.6)",
+  "obligations": [
+    {
+      "id": "PROMO-ELIG",
+      "revision": 2,
+      "statement": "An item becomes Ready through promotion only when every eligibility condition in the design holds.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-CHAIN",
+      "revision": 1,
+      "statement": "One pass promotes a chain of eligible items together, never promotes a dependency cycle, and a second pass changes nothing.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-PREVIEW",
+      "revision": 1,
+      "statement": "aps promote without --apply, and aps next, never write to the plan.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-WRITE",
+      "revision": 1,
+      "statement": "A promotion changes only the promoted item: its Status line and one added Promoted line. Module status and every other byte are untouched.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-REVERSE",
+      "revision": 1,
+      "statement": "An item returned to Draft with its Promoted line is not promoted again; deleting the line makes it eligible; the line survives start and complete.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-EXPLAIN",
+      "revision": 1,
+      "statement": "Every Draft item that is not promoted is listed with each condition it fails.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "value"
+    },
+    {
+      "id": "PROMO-OFF",
+      "revision": 1,
+      "statement": "With the setting absent, false or invalid, aps complete writes the same files and prints the same stdout as before; invalid also warns.",
+      "owner": "@aneki",
+      "origin": "inherited",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-ON",
+      "revision": 1,
+      "statement": "With the setting true, a successful aps complete promotes eligible items and prints them.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-SCOPE",
+      "revision": 1,
+      "statement": "Automatic promotion touches only the plan tree the enabling config names; aps promote touches only the tree it is pointed at.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-PARITY",
+      "revision": 1,
+      "statement": "Rust and bash produce identical output, exit codes and files for promote and complete; all three lints agree.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "equivalence"
+    },
+    {
+      "id": "PROMO-LINT",
+      "revision": 1,
+      "statement": "Lint warns W024 on a Ready item with unresolved Open questions, and on nothing else because of the new fields.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "value"
+    },
+    {
+      "id": "PROMO-KEEP",
+      "revision": 1,
+      "statement": "aps update and aps upgrade leave proactive_promote in .aps/config.yml in every CLI.",
+      "owner": "@aneki",
+      "origin": "inherited",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-NONE",
+      "revision": 1,
+      "statement": "A dependency value of none, in any letter case, means no dependencies in next, start and promote.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-AGENT",
+      "revision": 1,
+      "statement": "Agent instructions allow promotion only when the setting is on, and never let an agent clear a gate, drop an unanswered question or change module status to pass an item.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "judgement"
+    },
+    {
+      "id": "PROMO-FAIL",
+      "revision": 1,
+      "statement": "When the automatic pass fails, the completion stands, aps complete exits 0 and one warning says so; a failed aps promote --apply exits 1.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "error"
+    },
+    {
+      "id": "PROMO-FILTER",
+      "revision": 1,
+      "statement": "aps promote <module> writes and lists only that module's items; dependencies in other modules still count.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "state"
+    },
+    {
+      "id": "PROMO-MANUAL",
+      "revision": 1,
+      "statement": "aps promote works with the setting absent, exits 0 whether or not anything is eligible, and exits 1 for an unknown module or path.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "value"
+    },
+    {
+      "id": "PROMO-MATCH",
+      "revision": 1,
+      "statement": "The preview lists exactly the items --apply then writes.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "equivalence"
+    },
+    {
+      "id": "PROMO-RULES",
+      "revision": 1,
+      "statement": "aps-rules.md and docs/usage.md state the eligibility rules, the fields, reversal and the opt-in exception to human-only promotion; required template fields are unchanged.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "judgement"
+    },
+    {
+      "id": "PROMO-ADOPT",
+      "revision": 1,
+      "statement": "Before this repository enables the setting, questions in Notes move to Open questions, and the owner approves the preview; afterwards undecided items and Draft modules stay Draft.",
+      "owner": "@aneki",
+      "origin": "new",
+      "failureObservable": "judgement"
+    }
+  ],
+  "mappings": [
+    {
+      "obligation": "PROMO-ELIG@2",
+      "subject": "eligibility check in cli/src/promote.rs and lib/orchestrate.sh",
+      "expected": "Each failing condition alone keeps an otherwise eligible item in Draft; each eligible variant is promoted.",
+      "methods": [
+        {
+          "method": "exhaustive-check",
+          "scope": "integration",
+          "limits": {
+            "domain": [
+              "eligible-baseline",
+              "eligible-proposed-alias",
+              "eligible-module-in-progress",
+              "eligible-questions-none",
+              "eligible-questions-na",
+              "eligible-questions-dash",
+              "eligible-gate-none",
+              "eligible-gate-na",
+              "eligible-gate-dash",
+              "eligible-fenced-gate-fields",
+              "eligible-confidence-low",
+              "eligible-dep-none-lowercase",
+              "eligible-dep-ready",
+              "eligible-dep-in-progress",
+              "eligible-dep-merged",
+              "eligible-dep-complete",
+              "eligible-dep-decision",
+              "eligible-module-dep-ready",
+              "eligible-module-dep-in-progress",
+              "eligible-module-dep-complete",
+              "status-note",
+              "status-ready",
+              "status-blocked",
+              "status-missing",
+              "status-only-in-fence",
+              "module-draft",
+              "module-blocked",
+              "module-complete",
+              "module-unknown",
+              "intent-missing",
+              "intent-empty",
+              "intent-tbd",
+              "intent-only-in-fence",
+              "outcome-missing",
+              "outcome-todo",
+              "outcome-placeholder",
+              "validation-missing",
+              "validation-placeholder",
+              "lint-finding",
+              "dep-draft",
+              "dep-blocked",
+              "dep-missing",
+              "dep-self",
+              "dep-prose",
+              "dep-partly-prose",
+              "module-dep-draft",
+              "module-dep-blocked",
+              "module-dep-missing",
+              "questions-set",
+              "questions-empty",
+              "questions-mixed-case",
+              "questions-nested-list",
+              "gate-set",
+              "gate-empty",
+              "gate-mixed-case",
+              "promoted-before",
+              "promoted-mixed-case",
+              "duplicate-id",
+              "dep-decision-unknown",
+              "dep-decision-continuation"
+            ],
+            "completeness": {
+              "argument": "Lists each design rule: every status and module status value, each required field missing, empty, TBD/TODO, placeholder and fenced, each gate field set, empty and mixed-case plus each exempt value, and every item and module dependency status. Values not repeated per field share one reader. Rules are a conjunction, so single failures suffice.",
+              "basis": "PROMO-ELIG@2"
+            },
+            "inputMapping": "Entry <id> is test/fixtures/promote-cases/<id>.case, run by Rust test promote_exhaustive_<id with underscores>. A further test fails if files, tests and this list differ."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation: every domain entry of PROMO-ELIG run through both CLIs, preview and apply",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [
+        {
+          "statement": "All gate fields share one reader and all required fields share one filled-in check, so a bad value sampled on one field covers the others. The verifier confirms this in both implementations.",
+          "crossBoundary": false,
+          "resolved": true
+        }
+      ],
+      "residual": [],
+      "rejected": [
+        {
+          "method": "property-test",
+          "reason": "Adds a dependency to generate combinations of a plain conjunction."
+        }
+      ],
+      "justification": "One small plan per condition is cheap and names the condition that regressed; parity carries the result to bash."
+    },
+    {
+      "obligation": "PROMO-CHAIN@1",
+      "subject": "the repeat-until-stable pass",
+      "expected": "A three-item chain in reverse file order is promoted in one pass; a cycle stays Draft; a second apply leaves files byte-identical.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "Reverse-order chain, two-item cycle, second apply.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Three concrete graphs exercise the loop and its stop condition."
+    },
+    {
+      "obligation": "PROMO-PREVIEW@1",
+      "subject": "aps promote and aps next",
+      "expected": "Plan files are byte-identical before and after.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "Preview with eligible items; aps next with the setting on.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "A byte comparison observes any write directly."
+    },
+    {
+      "obligation": "PROMO-WRITE@1",
+      "subject": "the promotion rewrite",
+      "expected": "Diff is exactly the Status line and one inserted line per promoted item.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "Fenced lookalike heading; fenced Status line after the real one; CRLF file; neighbouring gated item; no trailing newline; file mode kept.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Exact expected files catch stray edits without a new tool."
+    },
+    {
+      "obligation": "PROMO-REVERSE@1",
+      "subject": "promote after a manual reversal",
+      "expected": "Item stays Draft with the reason shown; line removal makes it eligible; line present after start and complete.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "Reverse, re-run, delete line, re-run, start, complete.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "One lifecycle covers all three claims."
+    },
+    {
+      "obligation": "PROMO-EXPLAIN@1",
+      "subject": "aps promote output",
+      "expected": "Every skipped Draft item appears once with all its reasons.",
+      "methods": [
+        {
+          "method": "exhaustive-check",
+          "scope": "integration",
+          "limits": {
+            "domain": [
+              "eligible-baseline",
+              "eligible-proposed-alias",
+              "eligible-module-in-progress",
+              "eligible-questions-none",
+              "eligible-questions-na",
+              "eligible-questions-dash",
+              "eligible-gate-none",
+              "eligible-gate-na",
+              "eligible-gate-dash",
+              "eligible-fenced-gate-fields",
+              "eligible-confidence-low",
+              "eligible-dep-none-lowercase",
+              "eligible-dep-ready",
+              "eligible-dep-in-progress",
+              "eligible-dep-merged",
+              "eligible-dep-complete",
+              "eligible-dep-decision",
+              "eligible-module-dep-ready",
+              "eligible-module-dep-in-progress",
+              "eligible-module-dep-complete",
+              "status-note",
+              "status-ready",
+              "status-blocked",
+              "status-missing",
+              "status-only-in-fence",
+              "module-draft",
+              "module-blocked",
+              "module-complete",
+              "module-unknown",
+              "intent-missing",
+              "intent-empty",
+              "intent-tbd",
+              "intent-only-in-fence",
+              "outcome-missing",
+              "outcome-todo",
+              "outcome-placeholder",
+              "validation-missing",
+              "validation-placeholder",
+              "lint-finding",
+              "dep-draft",
+              "dep-blocked",
+              "dep-missing",
+              "dep-self",
+              "dep-prose",
+              "dep-partly-prose",
+              "module-dep-draft",
+              "module-dep-blocked",
+              "module-dep-missing",
+              "questions-set",
+              "questions-empty",
+              "questions-mixed-case",
+              "questions-nested-list",
+              "gate-set",
+              "gate-empty",
+              "gate-mixed-case",
+              "promoted-before",
+              "promoted-mixed-case",
+              "duplicate-id",
+              "dep-decision-unknown",
+              "dep-decision-continuation"
+            ],
+            "completeness": {
+              "argument": "The PROMO-ELIG@2 domain; each held entry asserts its own reason text.",
+              "basis": "PROMO-EXPLAIN@1"
+            },
+            "inputMapping": "The expect line of each .case file."
+          }
+        },
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "One item failing several conditions lists them all.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          },
+          "role": "complement",
+          "boundary": "several reasons at once"
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation: every domain entry of PROMO-ELIG run through both CLIs, preview and apply",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Expected text is the user-facing contract."
+    },
+    {
+      "obligation": "PROMO-OFF@1",
+      "subject": "aps complete",
+      "expected": "Same stdout and files with the setting absent, false and invalid; invalid adds one stderr warning.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "Absent, false, invalid, no config file. Expected stdout and files captured from the base revision binary.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Existing suites fix the earlier behaviour; these cases compare against it."
+    },
+    {
+      "obligation": "PROMO-ON@1",
+      "subject": "aps complete with the setting on",
+      "expected": "Eligible items become Ready and are listed after the completion lines.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "true, quoted value, trailing comment, --merged, no eligible items, already complete.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "The accepted spellings are few and concrete."
+    },
+    {
+      "obligation": "PROMO-SCOPE@1",
+      "subject": "config lookup and tree filter",
+      "expected": "Child items unchanged when only the parent opts in, and the reverse; cross-tree dependencies still resolve.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "Nested fixture with parent, child and unrelated --plans tree. Run from a subdirectory of the project. The same ID in a sibling child plan does not hold an item.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Each case is one directory layout."
+    },
+    {
+      "obligation": "PROMO-PARITY@1",
+      "subject": "promote, complete and lint in every CLI that has them",
+      "expected": "No difference in output, exit code or files.",
+      "methods": [
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "primary",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [
+        "PowerShell has no orchestration commands; only its lint is compared."
+      ],
+      "rejected": [],
+      "justification": "The parity harness already exists and only needs new fixtures."
+    },
+    {
+      "obligation": "PROMO-LINT@1",
+      "subject": "W024 in three lints",
+      "expected": "One finding on a Ready item with a set field; none for Draft, None or absent.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "Ready with the field set, empty, mixed-case; Ready with None, N/A, -; Ready with Approval Gate or Promoted; Draft with the field set; fenced field.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "bash and PowerShell lint",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Follows the pattern of earlier lint rules."
+    },
+    {
+      "obligation": "PROMO-KEEP@1",
+      "subject": "update and upgrade in Rust, bash and PowerShell",
+      "expected": "The setting line is present and unchanged afterwards.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "update in Rust, bash and PowerShell; upgrade --apply. APS_PWSH set.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Direct observation of the file."
+    },
+    {
+      "obligation": "PROMO-NONE@1",
+      "subject": "dependency parsing",
+      "expected": "none, None and None. are satisfied; text with no recognisable dependency is not.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "none, None and None. through next, start and promote; prose is not satisfied.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Small closed set."
+    },
+    {
+      "obligation": "PROMO-AGENT@1",
+      "subject": "planner, conductor and aps-planning skill text",
+      "expected": "Reviewer confirms the rules; a planner run leaves gated and undecided items in Draft.",
+      "methods": [
+        {
+          "method": "acceptance-review",
+          "limits": {
+            "reviewerAuthority": "Independent verifier, then the owner at pull request review.",
+            "criteria": "PROMO-004 Expected Outcome and the Preparation section of the design.",
+            "subject": "The generated planner and conductor agents and the aps-planning skill.",
+            "revision": "The candidate commit."
+          }
+        },
+        {
+          "method": "simulation",
+          "scope": "end-to-end",
+          "role": "complement",
+          "boundary": "instructions as followed by an agent",
+          "limits": {
+            "environmentModel": "Temporary project copied from a fixture.",
+            "injectedEvents": "None.",
+            "clock": "Real.",
+            "scenarios": "Setting on: a gated, an undecided, a preparable and a Draft-module item. Setting off: the same plan."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [
+        "Other models and harnesses may follow the text differently.",
+        "The conductor text is reviewed, not run."
+      ],
+      "rejected": [],
+      "justification": "Instructions cannot be proved; a review plus one observed run is the least that shows they are followed."
+    },
+    {
+      "obligation": "PROMO-FAIL@1",
+      "subject": "aps complete and aps promote --apply when a module file cannot be written",
+      "expected": "complete: exit 0, item Complete, one warning. promote: exit 1 with an error.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "Read-only second module file and directory.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [
+        "Cannot run as root, where permissions are ignored; the test says so if skipped."
+      ],
+      "rejected": [],
+      "justification": "A real unwritable file produces the failure without test hooks."
+    },
+    {
+      "obligation": "PROMO-FILTER@1",
+      "subject": "aps promote <module> --apply",
+      "expected": "Only the named module changes, including when a chain crosses modules.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "Two modules with eligible items; cross-module chain with the dependency outside the filter; filter by ID and by file name.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Two modules are enough to show an ignored filter."
+    },
+    {
+      "obligation": "PROMO-MANUAL@1",
+      "subject": "aps promote exit codes",
+      "expected": "0, 0, 1 and 1.",
+      "methods": [
+        {
+          "method": "example-test",
+          "scope": "integration",
+          "limits": {
+            "cases": "No config; nothing eligible; unknown module; missing plan path.",
+            "oracle": "File contents, stdout and exit code compared with expected values.",
+            "doubles": "None; real files in a temporary directory."
+          }
+        },
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "complement",
+          "boundary": "the bash implementation",
+          "limits": {
+            "inputRelation": "The same fixture copied for each CLI.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Four direct cases."
+    },
+    {
+      "obligation": "PROMO-MATCH@1",
+      "subject": "preview and apply of one plan",
+      "expected": "Same item IDs in the same order.",
+      "methods": [
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "limits": {
+            "inputRelation": "Preview then apply on the same plan: every case entry, a reverse-order chain and a filtered run.",
+            "observationBoundary": "Listed item IDs and items actually changed in the files.",
+            "environment": "Same process environment."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Runs inside the case harness at little extra cost."
+    },
+    {
+      "obligation": "PROMO-RULES@1",
+      "subject": "aps-rules.md, docs/usage.md, templates",
+      "expected": "A reader can predict which item is promoted and how to undo it.",
+      "methods": [
+        {
+          "method": "acceptance-review",
+          "limits": {
+            "reviewerAuthority": "Independent verifier, then the owner at pull request review.",
+            "criteria": "PROMO-001 Expected Outcome; the eligibility list in the design.",
+            "subject": "scaffold/plans/aps-rules.md, plans/aps-rules.md, docs/usage.md and an empty diff for templates/",
+            "revision": "The candidate commit."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [],
+      "rejected": [],
+      "justification": "Prose correctness needs a reader; markdownlint covers only style."
+    },
+    {
+      "obligation": "PROMO-ADOPT@1",
+      "subject": "PROMO-005 in this repository",
+      "expected": "The preview the owner approved matches what is promoted.",
+      "methods": [
+        {
+          "method": "acceptance-review",
+          "limits": {
+            "reviewerAuthority": "Independent verifier, then the owner at pull request review.",
+            "criteria": "PROMO-005 Expected Outcome. The owner is the only approver.",
+            "subject": ".aps/config.yml and the full plans/ diff",
+            "revision": "The candidate commit."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [
+        "Delivered after PROMO-001 to PROMO-004 because it has an approval gate."
+      ],
+      "rejected": [],
+      "justification": "The decision belongs to the owner."
+    }
+  ],
+  "review": {
+    "planRevision": "PROMO@3",
+    "reviewer": "independent pre-Ready mapping reviewer (Claude Sonnet 5.6)",
+    "discrepancies": [
+      "ADVISORY: dep-decision-unknown must hold two items naming the same unknown decision; the .case file does so.",
+      "ADVISORY: decision numbers repeat across modules, and any record of the number counts. Intended: it matches lint."
+    ],
+    "disposition": "PASS"
+  }
+}

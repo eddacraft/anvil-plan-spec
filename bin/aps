@@ -11,6 +11,7 @@
 #   aps lint [file|dir]   Validate APS documents (default: plans/)
 #   aps lint --json       Output as JSON
 #   aps next [module]     Show the next ready work item
+#   aps promote [module]  Move eligible Draft items to Ready (previews first)
 #   aps start <ID>        Mark a Ready work item as In Progress
 #   aps complete <ID>     Mark an In Progress work item as Complete (or --merged)
 #   aps graph [module]    Show work item dependency graph
@@ -62,6 +63,7 @@ Usage:
   aps lint [file|dir]   Validate APS documents
   aps lint --json       Output results as JSON
   aps next [module]     Show the next ready work item
+  aps promote [module]  Move eligible Draft items to Ready (previews unless --apply)
   aps start <ID>        Mark a Ready work item as In Progress
   aps complete <ID>     Mark an In Progress work item as Complete (or --merged)
   aps graph [module]    Show work item dependency graph
@@ -91,6 +93,7 @@ Examples:
   aps lint . --json           # Lint current dir, JSON output
   aps next                    # Show next ready item in plans/
   aps next auth               # Show next ready item in auth module
+  aps promote                 # Preview which Draft items can become Ready
   aps start AUTH-003          # Mark AUTH-003 as In Progress
   aps complete AUTH-003       # Mark AUTH-003 Complete
   aps complete AUTH-003 --learning "retry on 5xx"
@@ -133,6 +136,10 @@ main() {
     next)
       shift
       cmd_next "$@"
+      ;;
+    promote)
+      shift
+      cmd_promote "$@"
       ;;
     start)
       shift

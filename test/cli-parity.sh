@@ -108,6 +108,7 @@ FIXTURES=(
   "routing/plans"
   "link-root/plans"
   "merged/plans"
+  "promote/plans"
 )
 
 # Compare full text, including file groups, valid files, and counts. Comparing
@@ -251,6 +252,111 @@ for step in "${merged_steps[@]}"; do
   fi
 done
 rm -rf "$MERGED_TMP"
+
+echo ""
+
+# Promotion parity (PROMO): bash and Rust must promote the same items for the
+# same reasons and leave identical files. Runs every eligibility case, then a
+# scenario covering chains, cycles, reversal, the setting, nested plans, module
+# filters, CRLF files and failures. (PowerShell has no orchestration surface.)
+PROMOTE_TMP="$(mktemp -d)"
+PROMOTE_RUST="$(cd "$(dirname "$RUST_APS")" && pwd)/$(basename "$RUST_APS")"
+promote_ok=0
+
+# Run the same aps arguments in the bash and Rust copies under $1 and compare
+# output, exit code and every file.
+promote_step() {
+  local dir="$1" label="$2"; shift 2
+  local b brc r rrc files
+  b=$(cd "$dir/bash" && "$BASH_APS" "$@" 2>&1 </dev/null); brc=$?
+  r=$(cd "$dir/rust" && "$PROMOTE_RUST" "$@" 2>&1 </dev/null); rrc=$?
+  files=$(diff -r "$dir/bash" "$dir/rust" 2>&1)
+  if [[ "$b" == "$r" && $brc -eq $rrc && -z "$files" ]]; then
+    promote_ok=$((promote_ok + 1))
+    return 0
+  fi
+  echo -e "${RED}DIVERGE${NC} promote: $label: aps $* (rc $brc vs $rrc):"
+  diff <(printf '%s\n' "$b") <(printf '%s\n' "$r") | sed 's/^/    /' | head -10
+  printf '%s\n' "$files" | sed 's/^/    /' | head -10
+  fail=1
+}
+
+# Apply the same shell edit to both copies.
+promote_edit() {
+  local dir="$1" copy; shift
+  for copy in bash rust; do (cd "$dir/$copy" && "$@"); done
+}
+
+for case_file in "$SCRIPT_DIR"/fixtures/promote-cases/*.case; do
+  name=$(basename "$case_file" .case)
+  for copy in bash rust; do
+    mkdir -p "$PROMOTE_TMP/$name/$copy/plans/modules"
+    awk -v dir="$PROMOTE_TMP/$name/$copy/plans/modules" '
+      BEGIN { out = dir "/case.aps.md" }
+      /^expect: / { next }
+      /^@@ / { out = dir "/" $2; next }
+      { print > out }
+    ' "$case_file"
+  done
+  promote_step "$PROMOTE_TMP/$name" "$name" promote
+  promote_step "$PROMOTE_TMP/$name" "$name" promote --apply
+  promote_step "$PROMOTE_TMP/$name" "$name" next
+done
+
+run_promote_scenario() {
+  local dir="$PROMOTE_TMP/scenario-$1" copy
+  mkdir -p "$dir"
+  for copy in bash rust; do cp -R "$SCRIPT_DIR/fixtures/promote" "$dir/$copy"; done
+  if [[ "$1" == crlf ]]; then
+    # Items only: the bash module-table reader does not accept CRLF (ISS-026).
+    promote_edit "$dir" sed -i.bak '/^### /,$ s/$/\r/' plans/modules/beta.aps.md
+    promote_edit "$dir" rm plans/modules/beta.aps.md.bak
+  fi
+  promote_step "$dir" "$1" promote
+  promote_step "$dir" "$1" promote beta --apply
+  promote_step "$dir" "$1" promote nope --apply
+  promote_step "$dir" "$1" promote --plans missing
+  # The parent's setting must not promote items in the child plan.
+  promote_step "$dir" "$1" complete core:STORE-001 --learning x
+  promote_step "$dir" "$1" complete ALPHA-001 --learning x
+  promote_step "$dir" "$1" next
+  promote_step "$dir" "$1" start ALPHA-007
+  promote_step "$dir" "$1" complete ALPHA-007 --merged
+  # A reversed promotion stays reversed.
+  promote_edit "$dir" sed -i.bak 's/^- \*\*Status:\*\* Ready/- **Status:** Draft/' plans/modules/alpha.aps.md
+  promote_edit "$dir" rm plans/modules/alpha.aps.md.bak
+  promote_step "$dir" "$1" promote --apply
+  promote_step "$dir" "$1" promote --apply --plans packages/core/plans
+  promote_step "$dir" "$1" promote --apply --plans packages/core/plans/
+}
+run_promote_scenario lf
+run_promote_scenario crlf
+
+for value in false yes '"true"  # comment' "" "'false'" 'true#x'; do
+  dir="$PROMOTE_TMP/setting"
+  rm -rf "$dir"; mkdir -p "$dir"
+  for copy in bash rust; do
+    cp -R "$SCRIPT_DIR/fixtures/promote" "$dir/$copy"
+    printf 'plans_dir: plans\nproactive_promote: %s\n' "$value" > "$dir/$copy/.aps/config.yml"
+  done
+  promote_step "$dir" "setting '$value'" complete ALPHA-001 --learning x
+done
+
+dir="$PROMOTE_TMP/readonly"
+mkdir -p "$dir"
+for copy in bash rust; do
+  cp -R "$SCRIPT_DIR/fixtures/promote" "$dir/$copy"
+  chmod a-w "$dir/$copy/plans/modules/beta.aps.md"
+done
+promote_step "$dir" "read-only file" complete ALPHA-001 --learning x
+promote_step "$dir" "read-only file" promote --apply
+
+if [[ $promote_ok -eq 0 ]]; then
+  echo -e "${RED}ERROR${NC} promote: no step ran"; fail=1
+else
+  echo -e "${GREEN}OK${NC} promote: $promote_ok steps identical"
+fi
+rm -rf "$PROMOTE_TMP"
 
 echo ""
 

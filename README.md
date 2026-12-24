@@ -129,6 +129,7 @@ quoting, exit checks, and a real disposable plan, use the
 ```bash
 aps lint plans/                       # validate every spec
 aps next                              # find the next ready work item
+aps promote                           # preview which Draft items can become Ready
 aps start AUTH-003                    # record progress and build focused context
 aps complete AUTH-003 --learning "Revocation needed cache invalidation"
 aps graph auth                        # inspect dependencies
@@ -139,6 +140,9 @@ Progress, and writes a focused context package to `.aps/context/AUTH-003.md`.
 It is not an atomic claim or multi-user lock, and `complete` records your
 reported result rather than running the validation command. Run the work item's
 checks before recording completion.
+To keep the queue full without approving items one by one, set
+`proactive_promote: true` in `.aps/config.yml`; see
+[aps promote](docs/usage.md#aps-promote-module--fill-the-ready-queue).
 The context package includes module scope, decisions, upstream learnings,
 and related files.
 

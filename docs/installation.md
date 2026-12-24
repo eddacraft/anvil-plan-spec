@@ -341,6 +341,9 @@ docs_dir: docs/          # where generated docs live
 tooling_root: .aps/      # APS-owned tooling root
 ```
 
+- **`proactive_promote`** (optional, default `false`) promotes eligible Draft
+  items automatically; see
+  [aps promote](usage.md#aps-promote-module--fill-the-ready-queue).
 - **`cli_version`** pins the toolchain a project expects. `aps init` stamps it
   from the running binary; `aps init --from <config>` replays an existing pin,
   and warns + inherits the current version when an older config predates the

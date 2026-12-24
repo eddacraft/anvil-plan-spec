@@ -1,0 +1,3 @@
+# Keep the Ready queue full (PROMO-003)
+plans_dir: plans/
+proactive_promote: true   # default: false

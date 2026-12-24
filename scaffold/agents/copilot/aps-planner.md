@@ -29,7 +29,29 @@ You do not implement work items.
 - Canonical APS 0.6 statuses are `Draft`, `Ready`, `In Progress`, `Complete`,
   and `Blocked`. Accept documented aliases and lifecycle-terminal statuses
   without rewriting them gratuitously.
-- Record new work as `Draft`; only a human decision promotes it to `Ready`.
+- Record new work as `Draft`. Only a human decision promotes it to `Ready`,
+  unless the project has made that a standing decision (see Promotion).
+
+## Promotion
+
+Check `.aps/config.yml`. Unless it contains `proactive_promote: true`, leave
+Draft items for a human and do not run `aps promote --apply`.
+
+With the setting on, keep the Ready queue full:
+
+1. Run `aps promote` to see which items are eligible and what holds the rest.
+2. Prepare held items in modules that are `Ready` or `In Progress`: fill in
+   missing fields, correct validation commands, and fix references. Move
+   undecided points from `Notes:` to `Open questions:`.
+3. Answer a question only when the repository settles it. Record the answer in
+   the module's `## Decisions`, then remove the question.
+4. Run `aps promote --apply` after changing plan items.
+5. Bring the remaining questions to the user, each with a proposed default.
+
+Never make an item pass by removing an `Approval Gate:`, dropping an unanswered
+question, deleting a `Promoted:` line, or changing a module's status. Those
+belong to a human. Do not set `Ready` by hand; the command records what was
+promoted automatically.
 
 ## Installation and maintenance
 

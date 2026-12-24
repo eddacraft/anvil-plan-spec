@@ -411,7 +411,7 @@ orch_load_root_work_items() {
       ORCH_ITEM_MODEL+=("$(orch_field_value "$content" "Model")")
       ORCH_ITEM_REASONING+=("$(orch_field_value "$content" "Reasoning")")
     done <<< "$(get_work_items "$file")"
-  done < <(find "$module_dir" -type f -name "*.aps.md" ! -name ".*" 2>/dev/null | sort)
+  done < <(find "$module_dir" -type f -name "*.aps.md" ! -name ".*" 2>/dev/null | LC_ALL=C sort)
 }
 
 # Load work items across a whole federation: the given root plus every child
@@ -488,14 +488,23 @@ orch_dependency_complete() {
   [[ "$module_status" == "Complete" ]]
 }
 
+# True when a Dependencies: value means "no dependencies": empty, only
+# punctuation, or none in any letter case (ISS-025).
+orch_deps_none() {
+  local deps
+  deps=$(orch_trim "$1")
+  [[ "$deps" =~ [A-Za-z0-9] ]] || return 0
+  while [[ "$deps" == *. ]]; do deps="${deps%.}"; done
+  [[ "${deps,,}" == "none" ]]
+}
+
 orch_deps_complete() {
   local deps="$1"
   local self_child="${2:-}"
   local dep_ids=()
   local dep
 
-  [[ -z "$deps" || "$deps" == "None" || "$deps" == "-" ]] && return 0
-  [[ ! "$deps" =~ [[:alnum:]] ]] && return 0
+  orch_deps_none "$deps" && return 0
 
   while IFS= read -r dep; do
     [[ -n "$dep" ]] && dep_ids+=("$dep")
@@ -780,7 +789,7 @@ orch_today() {
 orch_rewrite_work_item() {
   local file="$1"
   local id="$2"
-  local mode="$3"   # "status" or "learning"
+  local mode="$3"   # "status", "learning", or "promote"
   local value="$4"
 
   [[ -f "$file" ]] || { error "Cannot rewrite: file not found: $file"; return 1; }
@@ -802,21 +811,37 @@ orch_rewrite_work_item() {
       return buffer[idx] ~ /^[[:space:]]+[^[:space:]]/
     }
 
-    function flush_target(   i, status_line, learning_line, status_idx, last_meta, validation_idx, insert_idx) {
+    function flush_target(   i, status_line, learning_line, status_idx, last_meta, validation_idx, insert_idx, block, eol) {
       status_idx = -1
+      block = 0
       validation_idx = -1
       last_meta = -1
       for (i = 0; i < bcount; i++) {
-        if (buffer[i] ~ /^- \*\*Status:\*\*/) status_idx = i
+        # The first Status outside a code block, matching the readers.
+        if (buffer[i] ~ /^(```|~~~)/) block = !block
+        else if (!block && status_idx < 0 && buffer[i] ~ /^- \*\*Status:\*\*/) status_idx = i
         if (buffer[i] ~ /^- \*\*Validation:\*\*/) validation_idx = i
         if (meta_line(i)) last_meta = i
         else if (continuation_line(i) && last_meta >= 0) last_meta = i
       }
 
+      eol = (status_idx >= 0 && buffer[status_idx] ~ /\r$/) ? "\r" : ""
+
+      # Eligibility requires a Status line, so promotion always finds one.
+      if (mode == "promote" && status_idx >= 0) {
+        for (i = 0; i < bcount; i++) {
+          if (i != status_idx) { print buffer[i]; continue }
+          print "- **Status:** Ready" eol
+          print "- **Promoted:** auto " value eol
+        }
+        bcount = 0
+        return
+      }
+
       if (mode == "status") {
         status_line = "- **Status:** " value
         if (status_idx >= 0) {
-          buffer[status_idx] = status_line
+          buffer[status_idx] = status_line eol
           emit_buffer()
           return
         }
@@ -895,7 +920,19 @@ orch_rewrite_work_item() {
     }
   ' "$file" > "$tmp" || { rm -f "$tmp"; error "Rewrite failed for $id in $file"; return 1; }
 
-  mv "$tmp" "$file"
+  # Write through the existing file so its mode survives, and keep a missing
+  # final newline missing (awk always adds one). Both match the Rust CLI.
+  if [[ ! -w "$file" ]]; then
+    rm -f "$tmp"
+    error "Rewrite failed for $id in $file"
+    return 1
+  fi
+  if [[ -n "$(tail -c 1 "$file")" ]]; then
+    printf '%s' "$(cat "$tmp")" > "$file"
+  else
+    cat "$tmp" > "$file"
+  fi
+  rm -f "$tmp"
 }
 
 orch_rewrite_status() {
@@ -1186,6 +1223,479 @@ EOF
   echo "Marked $resolved_id as $target: $today"
   [[ -n "$learning" ]] && echo "Learning recorded for $resolved_id"
   echo "File: $file"
+  orch_promote_after_complete "$plan_root" "$file"
+}
+
+# --- Promotion (PROMO) -------------------------------------------------------
+#
+# Bash port of cli/src/promote.rs. The rules are in
+# plans/designs/2026-12-24-proactive-promotion.design.md. Output, exit codes,
+# and file edits must stay identical (D-039). Unclear input always holds an item
+# back (design D-007).
+
+# Item content with ``` / ~~~ blocks and carriage returns removed.
+orch_plain_content() {
+  orch_item_content "$1" "$2" | awk '
+    { sub(/\r$/, "") }
+    /^(```|~~~)/ { fence = !fence; next }
+    !fence { print }
+  '
+}
+
+# Inspect a gate field in plain item content, matching its name in any letter
+# case. Prints "present" when the field exists and, on a second line, "set" when
+# it holds the item back: anything except None, N/A, or - on its own.
+# Usage: orch_gate_state "content" "open questions"
+orch_gate_state() {
+  awk -v want="$2" '
+    pending {
+      if ($0 ~ /^[ \t]+[^[:space:]]/) { print "set"; exit }
+      pending = 0
+    }
+    /^- \*\*/ {
+      body = substr($0, 5)
+      at = index(body, "**")
+      if (!at) next
+      label = substr(body, 1, at - 1)
+      value = substr(body, at + 2)
+      if (label ~ /:$/) sub(/:$/, "", label)
+      else if (value ~ /^:/) value = substr(value, 2)
+      else next
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", label)
+      if (tolower(label) != want) next
+      if (!seen) print "present"
+      seen = 1
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+      sub(/\.+$/, "", value)
+      value = tolower(value)
+      if (value == "none" || value == "n/a" || value == "-") { pending = 1; next }
+      print "set"
+      exit
+    }
+  ' <<< "$1"
+}
+
+orch_gate_is_set() {
+  [[ "$(orch_gate_state "$1" "$2")" == *set ]]
+}
+
+# False for a missing or empty value, TBD, TODO, and a bracketed template
+# placeholder such as `[command]`.
+orch_is_filled_in() {
+  local value
+  value=$(orch_trim "$1")
+  while [[ "$value" == \`* ]]; do value="${value#\`}"; done
+  while [[ "$value" == *\` ]]; do value="${value%\`}"; done
+  value=$(orch_trim "$value")
+  while [[ "$value" == *. ]]; do value="${value%.}"; done
+  value="${value,,}"
+  case "$value" in
+    ""|-|tbd|todo|tbd:*|todo:*) return 1 ;;
+    # [ -f x ] is a shell test, not a placeholder.
+    \[[a-z0-9]*\]) return 1 ;;
+  esac
+  return 0
+}
+
+# Lint the given files against the plan tree at $1, leaving findings in
+# FILE_RESULTS and the tree's known IDs in APS_TREE_IDS. Collects the same files
+# as cmd_lint so both report the same findings.
+orch_promote_lint() {
+  local tree="$1" file
+  shift
+  local files=()
+  while IFS= read -r file; do
+    files+=("$file")
+  done < <(find_aps_files "$tree")
+  if [[ "$tree" == "plans" && -d "designs" ]]; then
+    while IFS= read -r file; do
+      files+=("$file")
+    done < <(find_aps_files "designs")
+  fi
+  expand_child_plans
+  build_id_index "${files[@]}"
+  build_child_registry
+  FILE_RESULTS=()
+  for file in "$@"; do
+    lint_file "$file" || true
+  done
+}
+
+# Print, one per line, the reasons item $1 can never pass in this pass.
+# $2 is "true" when its ID is defined more than once in the tree.
+orch_promote_fixed_reasons() {
+  local i="$1" duplicate="$2" content="$3" status="$4"
+  local file="${ORCH_ITEM_FILES[$i]}" line="${ORCH_ITEM_LINES[$i]}"
+  local module="${ORCH_ITEM_MODULES[$i]}" module_status field result rest at last code
+
+  if [[ "$status" != "Draft" && "$status" != "Proposed" ]]; then
+    echo "Status carries a note"
+  fi
+  module_status=$(orch_module_status "$module" "${ORCH_ITEM_CHILDREN[$i]}")
+  case "$module_status" in
+    Ready|"In Progress") ;;
+    *) echo "module $module is $module_status" ;;
+  esac
+  for field in "Intent" "Expected Outcome" "Validation"; do
+    orch_is_filled_in "$(orch_field_value "$content" "$field")" \
+      || echo "$field is not filled in"
+  done
+  last=$((line + $(orch_item_content "$file" "$line" | wc -l)))
+  for result in "${FILE_RESULTS[@]}"; do
+    # path|type|code|message|line; the message may itself contain a pipe.
+    [[ "$result" == "$file|"* ]] || continue
+    rest="${result#"$file|"}"
+    rest="${rest#*|}"
+    code="${rest%%|*}"
+    rest="${rest#*|}"
+    at="${rest##*|}"
+    # E005 repeats the filled-in check above.
+    [[ "$code" != "E005" && "$at" =~ ^[0-9]+$ ]] || continue
+    if (( at >= line && at <= last )); then
+      echo "lint $code: ${rest%|*}"
+    fi
+  done
+  if orch_gate_is_set "$content" "open questions"; then echo "has Open questions"; fi
+  if orch_gate_is_set "$content" "approval gate"; then echo "has an Approval Gate"; fi
+  if [[ -n "$(orch_gate_state "$content" "promoted")" ]]; then
+    echo "was promoted automatically before"
+  fi
+  if [[ "$duplicate" == true ]]; then echo "ID is defined more than once"; fi
+}
+
+# Print, one per line, the reasons the dependencies of item $1 keep it in Draft.
+# A dependency only has to be Ready or later: aps next withholds the item until
+# it is done.
+orch_promote_dependency_reasons() {
+  local i="$1" deps="$2"
+  local child="${ORCH_ITEM_CHILDREN[$i]}" words token status idx rc
+
+  orch_deps_none "$deps" && return 0
+
+  words=$(printf '%s\n' "$deps" \
+    | sed -E 's/([A-Za-z0-9][A-Za-z0-9-]*:)?[A-Z]+-[0-9]+|[A-Z]{2,}/ /g; s/[^A-Za-z0-9]+/ /g' \
+    | tr '\n' ' ')
+  for token in $words; do
+    [[ "$token" == "and" ]] && continue
+    # shellcheck disable=SC2086 # word splitting collapses the whitespace
+    echo "Dependencies cannot be checked: $(set -f; echo $deps)"
+    break
+  done
+
+  while IFS= read -r token; do
+    [[ -n "$token" ]] || continue
+    if [[ "$token" != *:* && ! "$token" =~ ^[A-Z]+-[0-9]+$ ]]; then
+      status=$(orch_module_status "$token" "$child")
+      case "$status" in
+        Ready|"In Progress"|Complete) ;;
+        Unknown) echo "depends on module $token (not found)" ;;
+        *) echo "depends on module $token ($status)" ;;
+      esac
+      continue
+    fi
+    if [[ "$token" == D-* ]]; then
+      [[ " ${APS_TREE_IDS:-} " == *" $token "* ]] || echo "depends on $token (not found)"
+      continue
+    fi
+    rc=0
+    if [[ "$token" == *:* ]]; then
+      idx=$(orch_resolve_ref "$token") || rc=$?
+      [[ $rc -eq 0 ]] || idx=""
+    else
+      idx=$(orch_resolve_ref "$token" "$child") || rc=$?
+      [[ $rc -eq 0 ]] || idx=$(orch_item_index "$token" || true)
+    fi
+    if [[ -z "$idx" ]]; then
+      echo "depends on $token (not found)"
+      continue
+    fi
+    status="${ORCH_ITEM_STATUSES[$idx]}"
+    case "$status" in
+      Ready|"In Progress"|Merged|Complete) ;;
+      *) echo "depends on $token ($status)" ;;
+    esac
+  done < <(orch_dep_refs "$deps")
+}
+
+# Results of the last orch_promote_plan: item indexes in plan order, the reasons
+# for each skipped index, and how many items the module filter matched.
+declare -a ORCH_PROMOTED=()
+declare -a ORCH_SKIPPED=()
+declare -A ORCH_SKIP_REASONS=()
+ORCH_PROMOTE_MATCHED=0
+
+# Decide what one pass over the plan tree $1 would promote, without writing.
+# Expects the graph to be loaded; only items under $1/modules are considered.
+orch_promote_plan() {
+  local tree="$1" module_filter="$2"
+  local i content status changed reasons
+  local -A id_counts=() contents=() statuses=() fixed=() wanted=()
+  local drafts=()
+
+  ORCH_PROMOTED=()
+  ORCH_SKIPPED=()
+  ORCH_SKIP_REASONS=()
+  ORCH_PROMOTE_MATCHED=0
+
+  for i in "${!ORCH_ITEM_IDS[@]}"; do
+    [[ "${ORCH_ITEM_FILES[$i]}" == "$tree/modules/"* ]] || continue
+    id_counts["${ORCH_ITEM_IDS[$i]}"]=$(( ${id_counts["${ORCH_ITEM_IDS[$i]}"]:-0} + 1 ))
+    orch_item_matches_module "$i" "$module_filter" || continue
+    ORCH_PROMOTE_MATCHED=$((ORCH_PROMOTE_MATCHED + 1))
+    # Cheap first look; the fence-aware status below is authoritative.
+    [[ "${ORCH_ITEM_STATUSES[$i]}" != "Complete" ]] || continue
+    content=$(orch_plain_content "${ORCH_ITEM_FILES[$i]}" "${ORCH_ITEM_LINES[$i]}")
+    status=$(orch_trim "$(orch_field_value "$content" "Status")")
+    [[ "$(orch_normalize_status "$status" "Ready")" == "Draft" ]] || continue
+    drafts+=("$i")
+    contents[$i]="$content"
+    statuses[$i]="$status"
+    wanted["${ORCH_ITEM_FILES[$i]}"]=1
+  done
+  [[ ${#drafts[@]} -gt 0 ]] || return 0
+
+  orch_promote_lint "$tree" "${!wanted[@]}"
+  local duplicate
+  for i in "${drafts[@]}"; do
+    duplicate=false
+    [[ "${id_counts["${ORCH_ITEM_IDS[$i]}"]}" -gt 1 ]] && duplicate=true
+    fixed[$i]=$(orch_promote_fixed_reasons "$i" "$duplicate" "${contents[$i]}" "${statuses[$i]}")
+  done
+
+  # A promotion can satisfy another item's dependency, so repeat until nothing
+  # changes. Dependency cycles never become eligible.
+  local -A promoted=()
+  changed=true
+  while [[ "$changed" == true ]]; do
+    changed=false
+    for i in "${drafts[@]}"; do
+      [[ -z "${promoted[$i]:-}" && -z "${fixed[$i]}" ]] || continue
+      reasons=$(orch_promote_dependency_reasons "$i" "$(orch_field_value "${contents[$i]}" "Dependencies")")
+      [[ -z "$reasons" ]] || continue
+      ORCH_ITEM_STATUSES[$i]="Ready"
+      promoted[$i]=1
+      changed=true
+    done
+  done
+
+  for i in "${drafts[@]}"; do
+    if [[ -n "${promoted[$i]:-}" ]]; then
+      ORCH_PROMOTED+=("$i")
+      continue
+    fi
+    ORCH_SKIPPED+=("$i")
+    reasons=$(orch_promote_dependency_reasons "$i" "$(orch_field_value "${contents[$i]}" "Dependencies")")
+    ORCH_SKIP_REASONS[$i]=$(printf '%s\n%s\n' "${fixed[$i]}" "$reasons" | sed '/^$/d')
+  done
+}
+
+# Write each planned promotion. Leaves the written indexes in ORCH_PROMOTED and
+# returns 1 with a message in ORCH_PROMOTE_ERROR at the first failure.
+ORCH_PROMOTE_ERROR=""
+orch_promote_apply() {
+  local i today written=()
+  today=$(orch_today)
+  ORCH_PROMOTE_ERROR=""
+  for i in "${ORCH_PROMOTED[@]}"; do
+    if ! orch_rewrite_work_item "${ORCH_ITEM_FILES[$i]}" "${ORCH_ITEM_IDS[$i]}" "promote" "$today" 2>/dev/null; then
+      ORCH_PROMOTE_ERROR="Cannot promote ${ORCH_ITEM_IDS[$i]}: ${ORCH_ITEM_FILES[$i]}"
+      break
+    fi
+    written+=("$i")
+  done
+  ORCH_PROMOTED=("${written[@]}")
+  [[ -z "$ORCH_PROMOTE_ERROR" ]]
+}
+
+orch_promote_item_line() {
+  local line="  ${ORCH_ITEM_IDS[$1]}: ${ORCH_ITEM_TITLES[$1]}"
+  printf '%s\n' "${line%$'\r'}"
+}
+
+orch_promote_print() {
+  local verb="$1" i n=${#ORCH_PROMOTED[@]} plural="s"
+  [[ $n -eq 1 ]] && plural=""
+  echo "$verb $n item$plural to Ready:"
+  for i in "${ORCH_PROMOTED[@]}"; do
+    orch_promote_item_line "$i"
+  done
+}
+
+cmd_promote() {
+  local plan_root="" strict=false module_filter="" apply=false
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --plans)
+        plan_root="${2:-}"
+        [[ -n "$plan_root" ]] || { error "--plans requires a directory"; return 1; }
+        shift 2
+        ;;
+      --apply)
+        apply=true
+        shift
+        ;;
+      --strict)
+        strict=true
+        shift
+        ;;
+      --help|-h)
+        cat <<EOF
+Usage: aps promote [module] [options]
+
+Move eligible Draft work items to Ready. Previews unless --apply is given, and
+lists every condition each skipped Draft item fails.
+
+Arguments:
+  module         Optional module ID or module file name, e.g. AUTH or auth
+
+Options:
+  --apply        Write the changes (default: preview)
+  --plans DIR    Plan root directory (default: plans)
+  --help         Show this help
+
+An item is eligible when its module is Ready or In Progress, its required
+fields are filled in, lint is clean, its dependencies are Ready or later, and
+it has no Open questions or Approval Gate. Child plans are not included; point
+--plans at one to promote its items.
+EOF
+        return 0
+        ;;
+      -*)
+        error "Unknown option: $1"
+        return 1
+        ;;
+      *)
+        [[ -z "$module_filter" ]] || { error "Unexpected argument: $1"; return 1; }
+        module_filter="$1"
+        shift
+        ;;
+    esac
+  done
+
+  if [[ -z "$plan_root" ]]; then
+    plan_root="$(aps_default_plans)"
+    aps_check_cli_version "$strict"
+  fi
+
+  if [[ ! -d "$plan_root" ]]; then
+    error "Path not found: $plan_root"
+    return 1
+  fi
+  while [[ "$plan_root" == ?*/ ]]; do plan_root="${plan_root%/}"; done
+
+  orch_reset_state
+  orch_load_work_items "$plan_root" "true" || {
+    error "No modules directory found: $plan_root/modules"
+    return 1
+  }
+  orch_promote_plan "$plan_root" "$module_filter"
+  if [[ $ORCH_PROMOTE_MATCHED -eq 0 && -n "$module_filter" ]]; then
+    warn "No work items found for module: $module_filter"
+    return 1
+  fi
+
+  local failed=false verb="Would promote"
+  if [[ "$apply" == true ]]; then
+    verb="Promoted"
+    orch_promote_apply || failed=true
+  fi
+  if [[ ${#ORCH_PROMOTED[@]} -gt 0 ]]; then
+    orch_promote_print "$verb"
+  elif [[ "$failed" == false ]]; then
+    echo "Nothing to promote"
+  fi
+  if [[ "$failed" == true ]]; then
+    error "$ORCH_PROMOTE_ERROR"
+    return 1
+  fi
+
+  local i reason n=${#ORCH_SKIPPED[@]} plural="s"
+  if [[ $n -gt 0 ]]; then
+    [[ $n -eq 1 ]] && plural=""
+    echo ""
+    echo "Skipped $n Draft item$plural:"
+    for i in "${ORCH_SKIPPED[@]}"; do
+      orch_promote_item_line "$i"
+      while IFS= read -r reason; do
+        printf '    - %s\n' "$reason"
+      done <<< "${ORCH_SKIP_REASONS[$i]}"
+    done
+  fi
+  if [[ "$apply" == false && ${#ORCH_PROMOTED[@]} -gt 0 ]]; then
+    echo ""
+    echo "Preview only. Run again with --apply to write."
+  fi
+  return 0
+}
+
+# Print true, false, or invalid:<value> for proactive_promote in the config that
+# governs the plan tree $1. The setting covers only the tree the same file names
+# in plans_dir, so a child plan or an unrelated --plans tree is off unless a
+# config of its own enables it.
+orch_proactive_promote() {
+  local tree cfgdir config plans_dir governed value
+  tree=$(cd "$1" 2>/dev/null && pwd -P) || { echo false; return 0; }
+  cfgdir=$(aps_find_config "$(dirname "$tree")") || { echo false; return 0; }
+  config="$cfgdir/.aps/config.yml"
+  plans_dir=$(aps_config_get "$config" plans_dir)
+  plans_dir="${plans_dir:-plans}"
+  [[ "$plans_dir" == /* ]] || plans_dir="$cfgdir/$plans_dir"
+  governed=$(cd "$plans_dir" 2>/dev/null && pwd -P) || governed=""
+  [[ "$governed" == "$tree" ]] || { echo false; return 0; }
+
+  value=$(sed -n 's/^proactive_promote://p' "$config" | head -n 1 | tr -d '\r')
+  value=$(orch_trim "$value")
+  case "$value" in
+    \"*) value="${value#\"}"; value="${value%%\"*}" ;;
+    \'*) value="${value#\'}"; value="${value%%\'*}" ;;
+    # A YAML comment starts at a # that follows whitespace.
+    *) value=$(printf '%s' "$value" | sed -E 's/(^|[[:space:]]+)#.*$//') ;;
+  esac
+  value=$(orch_trim "$value")
+  case "${value,,}" in
+    true) echo true ;;
+    ""|false) echo false ;;
+    *) echo "invalid:$value" ;;
+  esac
+}
+
+# The automatic pass after a successful aps complete. Never fails the
+# completion: problems are reported as one warning.
+orch_promote_after_complete() {
+  local plan_root="$1" completed_file="$2" root tree="" setting
+
+  while IFS= read -r root; do
+    if [[ "$completed_file" == "$root/modules/"* ]]; then
+      tree="$root"
+      break
+    fi
+  done < <(orch_plan_roots "$plan_root")
+  [[ -n "$tree" ]] || return 0
+
+  setting=$(orch_proactive_promote "$tree")
+  case "$setting" in
+    true) ;;
+    invalid:*)
+      warn "proactive_promote must be true or false (got '${setting#invalid:}'); treating it as false"
+      return 0
+      ;;
+    *) return 0 ;;
+  esac
+
+  # Reload: the completion just changed a status.
+  orch_reset_state
+  orch_load_work_items "$plan_root" "true" || return 0
+  orch_promote_plan "$tree" ""
+  local failed=false
+  orch_promote_apply || failed=true
+  if [[ ${#ORCH_PROMOTED[@]} -gt 0 ]]; then
+    orch_promote_print "Promoted"
+  fi
+  if [[ "$failed" == true ]]; then
+    warn "$ORCH_PROMOTE_ERROR"
+  fi
+  return 0
 }
 
 cmd_graph() {

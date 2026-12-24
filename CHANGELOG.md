@@ -15,6 +15,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **`Dependencies: none` no longer blocks an item (ISS-025)** — any letter case
+  now means no dependencies. Previously only `None` did, and `aps next` never
+  offered the item.
+
+- **Status edits hit the right line (PROMO-002)** — `aps start` and
+  `aps complete` no longer edit an example inside a code block, keep CRLF line
+  endings, and in bash keep the file's permissions and missing final newline.
+
 - **Index module links stay inside the plan root (CIB-015, ISS-002)** — W019
   and `aps audit` A004 now report a `## Modules` link that is absolute or
   climbs above the index directory as outside the plan root, without probing
@@ -22,6 +30,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   existed. Same behaviour in Rust, bash, and PowerShell.
 
 ### Added
+
+- **`aps promote` and `proactive_promote` (PROMO, D-050)** — `aps promote`
+  previews which Draft work items can become Ready and why the others cannot;
+  `--apply` writes the changes. With `proactive_promote: true` in
+  `.aps/config.yml`, `aps complete` refills the Ready queue itself. Off by
+  default. Items with `Open questions:` or an `Approval Gate:`, and items in
+  modules nobody has approved, are held. Rust and bash agree; PowerShell has no
+  orchestration commands. A new lint warning, **W024**, flags a Ready item with
+  unresolved `Open questions:` in all three CLIs.
 
 - **Optional `Merged` work-item state (CIB-014, D-049)** — matching anvil-001's
   lifecycle, a work item can sit at `Merged` (merged, not yet released).

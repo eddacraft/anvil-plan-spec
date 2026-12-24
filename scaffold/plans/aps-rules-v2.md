@@ -88,6 +88,34 @@ Work items are **execution authority** — permission to make changes.
 - **Dependencies:** Other work item IDs that must complete first
 - **Confidence:** low/medium/high
 - **Files:** Best-effort list (not exhaustive)
+- **Open questions:** Decisions needed before work starts. Remove the field once
+  they are answered; `aps lint` warns (W024) if the item is already Ready
+- **Approval Gate:** What a person must approve before this item becomes Ready
+- **Promoted:** Written by `aps promote`; see below
+
+### Promotion to Ready
+
+`Ready` authorises execution, so a person decides when a `Draft` item gets
+there. Projects can make that a standing decision with `proactive_promote: true`
+in `.aps/config.yml`: eligible items are then promoted automatically after
+`aps complete`, and by agents running `aps promote --apply`. It is off by
+default, and modules are never promoted automatically.
+
+An item is eligible when:
+
+- its status is exactly `Draft` or `Proposed`, with no note
+- its module is `Ready` or `In Progress`
+- Intent, Expected Outcome, and Validation are filled in, and lint is clean
+- every dependency is `Ready` or further along (`aps next` still waits for it to
+  finish), and every `D-NNN` it names is recorded in the plan
+- it has no `Open questions:` or `Approval Gate:`; an empty field counts, and
+  only `None`, `N/A`, or `-` clears it
+- it has not been promoted automatically before
+- its ID is defined only once in the plan
+
+Run `aps promote` to preview the result and see why each other item is held.
+To undo a promotion, set the status back to `Draft` and keep the `Promoted:`
+line, which stops it happening again. Delete the line to allow it.
 
 ### Work Item Anti-Patterns
 
@@ -257,7 +285,8 @@ Before touching code:
 If no Ready work item exists:
 
 - Create Draft work item first
-- Ask human to mark Ready before proceeding
+- Ask human to mark Ready before proceeding, unless the project sets
+  `proactive_promote: true` and `aps promote --apply` promotes it
 - OR if trivial fix, note in session end summary
 
 ### Session End Ritual

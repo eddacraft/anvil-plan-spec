@@ -1,0 +1,31 @@
+expect: promote CASE-001
+# CASE Module
+
+| ID | Owner | Status |
+| --- | --- | --- |
+| CASE | @t | Ready |
+
+**Last reviewed:** 2026-12-24
+
+## Purpose
+
+Fixture.
+
+## Work Items
+
+### CASE-001: Item CASE-001
+
+- **Status:** Draft
+- **Intent:** Do the thing
+- **Expected Outcome:** The thing is done
+- **Validation:** `true`
+- **Notes:** An example follows.
+
+```markdown
+### CASE-009: Not an item
+
+- **Open questions:** Not a real question
+- **Approval Gate:** Not a real gate
+- **Promoted:** auto 2026-01-01
+```
+

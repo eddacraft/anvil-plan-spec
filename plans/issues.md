@@ -694,6 +694,46 @@ by Rust and bash (so not parity gaps):
 
 ---
 
+### ISS-025: `Dependencies: none` blocks an item forever
+
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-24) |
+| Severity   | Medium              |
+| Discovered | 2026-12-24          |
+| Module     | ORCH                |
+| Work Item  | PROMO-002           |
+
+**Context:** Dependency checks accepted `None` but not `none`, which this repo's
+own CIB items use. The value has no recognisable reference, so it counted as
+unmet.
+
+**Impact:** `aps next` never offered such an item, with no message saying why.
+
+**Resolution (PROMO-002):** `none` in any letter case, with or without a final
+full stop, means no dependencies in Rust and bash.
+
+---
+
+### ISS-026: The bash module-table reader does not accept CRLF
+
+| Field      | Value      |
+| ---------- | ---------- |
+| Status     | Open       |
+| Severity   | Low        |
+| Discovered | 2026-12-24 |
+| Module     | ORCH       |
+| Work Item  | PROMO-002  |
+
+**Context:** On a module file with CRLF line endings, the bash CLI reads the
+metadata table's separator row as the module ID and status (`---`). Rust reads
+the file correctly.
+
+**Impact:** The bash CLI skips every item in the module. It fails safe: nothing
+is started or promoted. Windows users run the Rust binary.
+
+---
+
 ## Questions
 
 ### Q-001: Which shared claim transport should team mode use?

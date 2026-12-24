@@ -75,6 +75,11 @@ impl LintReport {
 /// directories are scanned recursively; the literal target `plans`/`plans/`
 /// also picks up a sibling `designs/` directory.
 pub fn lint_target(target: &str) -> Result<LintReport, String> {
+    lint_target_with_ids(target).map(|(report, _)| report)
+}
+
+/// [`lint_target`] plus the work-item and decision IDs defined in the plan tree.
+pub fn lint_target_with_ids(target: &str) -> Result<(LintReport, HashSet<String>), String> {
     let target_path = Path::new(target);
     if !target_path.exists() {
         return Err(format!("Path not found: {target}"));
@@ -137,7 +142,7 @@ pub fn lint_target(target: &str) -> Result<LintReport, String> {
     for file in &files {
         lint_file(&mut report, file, &tree_ids, &child_ids);
     }
-    Ok(report)
+    Ok((report, tree_ids))
 }
 
 /// True when `path`'s basename is `index.aps.md`.
@@ -1041,6 +1046,23 @@ fn lint_work_items(
         check_e005_required_fields(report, plan, &item.header, item.line);
         check_w003_dependencies(report, plan, item.line, &all_ids, tree_ids, child_ids);
         check_w018_terminal_validation(report, plan, &item.header, item.line, &module_status);
+        check_w024_ready_questions(report, plan, &item.header, item.line);
+    }
+}
+
+/// W024: a Ready work item that still has `Open questions:` (PROMO-001). Ready
+/// authorises execution, so the decision is owed first.
+fn check_w024_ready_questions(report: &mut LintReport, plan: &PlanFile, header: &str, line: usize) {
+    let content = parser::outside_fences(&plan.item_content(line));
+    let ready = parser::field_value(&content, "Status").starts_with("Ready");
+    if ready && parser::gate_is_set(&content, "Open questions") {
+        report.add(
+            &plan.path,
+            Severity::Warning,
+            "W024",
+            format!("{header}: Ready with unresolved Open questions"),
+            Some(line),
+        );
     }
 }
 

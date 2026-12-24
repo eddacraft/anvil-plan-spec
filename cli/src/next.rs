@@ -42,6 +42,14 @@ pub fn satisfies_dependency(status: &str) -> bool {
     matches!(status, "Complete" | "Merged")
 }
 
+/// True when a `Dependencies:` value means "no dependencies": empty, only
+/// punctuation, or `none` in any letter case (ISS-025).
+pub fn deps_none(deps: &str) -> bool {
+    let trimmed = deps.trim();
+    !trimmed.chars().any(|c| c.is_ascii_alphanumeric())
+        || trimmed.trim_end_matches('.').eq_ignore_ascii_case("none")
+}
+
 /// Outcome of resolving a work-item reference across a federation (MONO-003).
 pub enum RefResolution<'a> {
     Found(&'a WorkItem),
@@ -283,11 +291,7 @@ impl PlanGraph {
     /// so a bare ID resolves in-tree first (D-002 allows the same bare ID in
     /// sibling trees); empty for single-root plans.
     pub fn deps_complete(&self, deps: &str, self_child: &str) -> bool {
-        let trimmed = deps.trim();
-        if trimmed.is_empty() || trimmed == "None" || trimmed == "-" {
-            return true;
-        }
-        if !trimmed.chars().any(|c| c.is_alphanumeric()) {
+        if deps_none(deps) {
             return true;
         }
 

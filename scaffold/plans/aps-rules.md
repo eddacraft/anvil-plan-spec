@@ -132,7 +132,8 @@ Terminal compaction may also use `Released` or `Shipped`; lint treats them
 (and `Merged`) like `Complete`/`Done` for required-field exemptions.
 
 Flow: `Draft` → `Ready` → `In Progress` → (`Merged` →) `Complete`. Only
-`aps start` and `aps complete` change status; edit manually to reset or block.
+`aps promote`, `aps start`, and `aps complete` change status; edit manually to
+reset or block.
 
 ### Optional Fields
 
@@ -145,6 +146,34 @@ Flow: `Draft` → `Ready` → `In Progress` → (`Merged` →) `Complete`. Only
 - **Reasoning:** `low | medium | high | max` — optional but preferred; inherits
   the module table's `Reasoning` column. `aps lint` warns (W023) on any other
   value; `Model` is never vocabulary-checked (identifiers are harness-specific)
+- **Open questions:** Decisions needed before work starts. Remove the field once
+  they are answered; `aps lint` warns (W024) if the item is already Ready
+- **Approval Gate:** What a person must approve before this item becomes Ready
+- **Promoted:** Written by `aps promote`; see below
+
+### Promotion to Ready
+
+`Ready` authorises execution, so a person decides when a `Draft` item gets
+there. Projects can make that a standing decision with `proactive_promote: true`
+in `.aps/config.yml`: eligible items are then promoted automatically after
+`aps complete`, and by agents running `aps promote --apply`. It is off by
+default, and modules are never promoted automatically.
+
+An item is eligible when:
+
+- its status is exactly `Draft` or `Proposed`, with no note
+- its module is `Ready` or `In Progress`
+- Intent, Expected Outcome, and Validation are filled in, and lint is clean
+- every dependency is `Ready` or further along (`aps next` still waits for it to
+  finish), and every `D-NNN` it names is recorded in the plan
+- it has no `Open questions:` or `Approval Gate:`; an empty field counts, and
+  only `None`, `N/A`, or `-` clears it
+- it has not been promoted automatically before
+- its ID is defined only once in the plan
+
+Run `aps promote` to preview the result and see why each other item is held.
+To undo a promotion, set the status back to `Draft` and keep the `Promoted:`
+line, which stops it happening again. Delete the line to allow it.
 
 ### Work Item Anti-Patterns
 
@@ -330,7 +359,8 @@ Before touching code:
 If no Ready work item exists:
 
 - Create Draft work item first
-- Ask human to mark Ready before proceeding
+- Ask human to mark Ready before proceeding, unless the project sets
+  `proactive_promote: true` and `aps promote --apply` promotes it
 - OR if trivial fix, note in session end summary
 
 ### Session End Ritual

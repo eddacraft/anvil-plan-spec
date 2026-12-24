@@ -170,6 +170,21 @@ check_w018_terminal_validation() {
   fi
 }
 
+# W024: Ready work item that still has Open questions (PROMO-001). Ready
+# authorises execution, so the decision is owed first.
+check_w024_ready_questions() {
+  local file="$1"
+  local item_header="$2"
+  local item_line="$3"
+
+  local content
+  content=$(orch_plain_content "$file" "$item_line")
+  [[ "$(orch_field_value "$content" "Status")" == Ready* ]] || return 0
+  if orch_gate_is_set "$content" "open questions"; then
+    add_result "$file" "warning" "W024" "$item_header: Ready with unresolved Open questions" "$item_line"
+  fi
+}
+
 # Lint all work items in a file
 lint_work_items() {
   local file="$1"
@@ -199,6 +214,7 @@ lint_work_items() {
     check_e005_required_fields "$file" "$header" "$line_num" || has_errors=true
     check_w003_dependencies "$file" "$line_num" "$all_ids"
     check_w018_terminal_validation "$file" "$header" "$line_num" "$module_status"
+    check_w024_ready_questions "$file" "$header" "$line_num"
   done <<< "$(get_work_items "$file")"
 
   $has_errors && return 1
