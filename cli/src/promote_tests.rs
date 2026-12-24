@@ -59,7 +59,7 @@ fn status_of(root: &Path, id: &str) -> String {
     graph.find(id).unwrap().status.clone()
 }
 
-// --- PROMO-ELIG@2, PROMO-EXPLAIN@1, PROMO-MATCH@1 ----------------------------
+// --- PROMO-ELIG@3, PROMO-EXPLAIN@1, PROMO-MATCH@1 ----------------------------
 
 /// Run one .case file: `expect:` lines, then the module text; `@@ name` starts
 /// another module file.
@@ -205,6 +205,56 @@ cases! {
     duplicate_id,
     dep_decision_unknown,
     dep_decision_continuation,
+    status_fenced_first,
+    dep_status_fenced,
+    fence_tilde,
+    fence_nested,
+    fence_unclosed,
+    validation_tbd_note,
+    validation_todo_note,
+    validation_comment,
+    validation_question_mark,
+    validation_placeholder_note,
+    eligible_validation_shell_test,
+    eligible_validation_link,
+    eligible_intent_todo_word,
+    dep_prose_nonlatin,
+    dep_partly_prose_nonlatin,
+    module_note,
+    module_id_shared,
+    status_second,
+    status_second_ready,
+    dep_status_indented_fence,
+    dep_status_comment,
+    dep_status_second,
+    module_dep_note,
+    module_dep_shared,
+    dep_ready_prose_nonlatin,
+    eligible_dep_dash,
+    fence_indented_section,
+    fence_indented_item,
+    comment_hides_gate,
+    comment_unclosed,
+    subheading_before_gate,
+    dep_duplicate,
+    dep_unclear_file,
+    eligible_comment,
+    eligible_indented_example,
+    module_table_in_comment,
+    module_table_in_fence,
+    module_table_in_indented_fence,
+    module_dep_table_in_comment,
+    status_under_subheading,
+    deps_under_subheading,
+    deps_second,
+    validation_second,
+    eligible_template_module,
+    eligible_template_simple,
+    template_simple_same_id,
+    eligible_comment_after_item,
+    comment_item_before_gate,
+    comment_field_in_item,
+    dep_commented_item,
 }
 
 #[test]
@@ -323,7 +373,7 @@ fn promote_preview_and_next_never_write() {
 fn promote_write_changes_only_the_promoted_item() {
     let root = temp("write");
     let today = date::today_utc_ymd();
-    let fenced = "\n```markdown\n### AA-001: Lookalike\n\n- **Status:** Draft\n```\n";
+    let fenced = "\n```markdown\n### AA-001: Lookalike\n\n- **Intent:** x\n```\n";
     let text = module(
         "AA",
         "Ready",

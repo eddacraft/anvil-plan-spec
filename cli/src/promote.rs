@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use crate::config::{self, ProactivePromote};
 use crate::date;
 use crate::lint::{self, LintReport};
-use crate::next::{self, PlanGraph, RefResolution, WorkItem};
+use crate::next::{self, PlanGraph, WorkItem};
 use crate::orchestrate::{RewriteMode, rewrite_work_item};
 use crate::parser::{self, PlanFile};
 
@@ -31,7 +31,6 @@ struct Pass {
 
 /// What the check needs from an item's own text, read once.
 struct ItemFacts {
-    status: String,
     /// Reasons that cannot change while the pass runs.
     fixed: Vec<String>,
     deps: String,
@@ -54,8 +53,33 @@ fn plan_pass(graph_root: &Path, tree: &Path, module_filter: &str) -> Result<Pass
         *id_counts.entry(graph.items[i].id.clone()).or_default() += 1;
     }
 
-    let mut pass = Pass::default();
+    // Other commands read the first Status in an item, whatever surrounds it
+    // (ISS-027). Here only a single plain Status line counts, so that an example
+    // or a stale line never satisfies a dependency.
     let mut files: HashMap<String, PlanFile> = HashMap::new();
+    let mut commented: HashMap<String, Option<Vec<usize>>> = HashMap::new();
+    for item in &mut graph.items {
+        if !files.contains_key(&item.file) {
+            let plan = PlanFile::load(&item.file)
+                .map_err(|err| format!("Cannot read {}: {err}", item.file))?;
+            commented.insert(item.file.clone(), parser::commented_items(&plan.lines));
+            files.insert(item.file.clone(), plan);
+        }
+        let examples = &commented[&item.file];
+        if examples.as_ref().is_some_and(|at| at.contains(&item.line)) {
+            // An example inside a comment: never promoted, never satisfied.
+            item.status = "unclear".to_string();
+            continue;
+        }
+        let block = files[&item.file].item_content(item.line);
+        if let Some(status) = unclear_status(&block, &whole_item(&files[&item.file], item.line)) {
+            item.status = status.to_string();
+        } else if item.status != "Draft" && examples.is_none() {
+            item.status = "unclear".to_string();
+        }
+    }
+
+    let mut pass = Pass::default();
     let mut open: Vec<(usize, ItemFacts)> = Vec::new();
     for &i in &in_tree {
         let item = &graph.items[i];
@@ -63,14 +87,9 @@ fn plan_pass(graph_root: &Path, tree: &Path, module_filter: &str) -> Result<Pass
             continue;
         }
         pass.matched += 1;
-        if !files.contains_key(&item.file) {
-            let plan = PlanFile::load(&item.file)
-                .map_err(|err| format!("Cannot read {}: {err}", item.file))?;
-            files.insert(item.file.clone(), plan);
-        }
         let duplicate = id_counts[&item.id] > 1;
-        let facts = read_facts(&graph, item, &files[&item.file], &report, duplicate);
-        if parser::normalize_status(&facts.status, "Ready") == "Draft" {
+        let facts = read_facts(item, &files[&item.file], &report, duplicate);
+        if item.status == "Draft" {
             open.push((i, facts));
         }
     }
@@ -107,23 +126,55 @@ fn plan_pass(graph_root: &Path, tree: &Path, module_filter: &str) -> Result<Pass
     Ok(pass)
 }
 
-fn read_facts(
-    graph: &PlanGraph,
-    item: &WorkItem,
-    plan: &PlanFile,
-    report: &LintReport,
-    duplicate: bool,
-) -> ItemFacts {
+/// The status to assume for an item whose Status lines do not give one answer:
+/// more than one, or any that is indented, inside a code block, or below a
+/// `###` subheading, where other readers stop
+/// (`orch_unclear_statuses`). `None` when the item's status is clear.
+fn unclear_status(block: &[&str], whole: &[&str]) -> Option<&'static str> {
+    const PREFIX: &str = "- **Status:**";
+    let values: Vec<&str> = whole
+        .iter()
+        .filter_map(|line| line.trim_start_matches([' ', '\t']).strip_prefix(PREFIX))
+        .collect();
+    let plain = parser::outside_fences(block)
+        .iter()
+        .filter(|line| line.starts_with(PREFIX))
+        .count();
+    if values.len() == plain && plain <= 1 {
+        return None;
+    }
+    let draft = values
+        .iter()
+        .any(|value| parser::normalize_status(value, "") == "Draft");
+    Some(if draft { "Draft" } else { "unclear" })
+}
+
+fn read_facts(item: &WorkItem, plan: &PlanFile, report: &LintReport, duplicate: bool) -> ItemFacts {
     let block = plan.item_content(item.line);
     let last_line = item.line + block.len();
     let content = parser::outside_fences(&block);
+    let whole = whole_item(plan, item.line);
+    let gates = parser::outside_fences(&whole);
     let status = parser::field_value(&content, "Status").trim().to_string();
     let mut fixed = Vec::new();
 
-    if status != "Draft" && status != "Proposed" {
+    if unclear_status(&block, &whole).is_some() {
+        fixed.push(
+            "has a second Status line, or one in a code block or under a subheading".to_string(),
+        );
+    } else if status != "Draft" && status != "Proposed" {
         fixed.push("Status carries a note".to_string());
     }
-    let module_status = graph.module_status(&item.module, &item.child);
+    if parser::commented_items(&plan.lines).is_none() {
+        fixed.push("module file has an unclosed or ambiguous code block or comment".to_string());
+    }
+    // Read from the item's own file and matched exactly: another module may share
+    // the ID, and a note can take the approval back.
+    let module_status = plan.status().unwrap_or_default();
+    let module_status = match module_status.trim() {
+        "" => "Draft",
+        status => status,
+    };
     if !matches!(module_status, "Ready" | "In Progress") {
         fixed.push(format!("module {} is {module_status}", item.module));
     }
@@ -143,47 +194,97 @@ fn read_facts(
             fixed.push(format!("lint {}: {}", finding.code, finding.message));
         }
     }
-    if parser::gate_is_set(&content, "Open questions") {
+    if parser::gate_is_set(&gates, "Open questions") {
         fixed.push("has Open questions".to_string());
     }
-    if parser::gate_is_set(&content, "Approval Gate") {
+    if parser::gate_is_set(&gates, "Approval Gate") {
         fixed.push("has an Approval Gate".to_string());
     }
-    if parser::has_field(&content, "Promoted") {
+    if parser::has_field(&gates, "Promoted") {
         fixed.push("was promoted automatically before".to_string());
+    }
+    let dependency_lines = |lines: &[&str]| {
+        lines
+            .iter()
+            .filter(|line| line.starts_with("- **Dependencies:**"))
+            .count()
+    };
+    if dependency_lines(&gates) > 1 || dependency_lines(&gates) != dependency_lines(&content) {
+        fixed.push("has a second Dependencies line, or one under a subheading".to_string());
     }
     if duplicate {
         fixed.push("ID is defined more than once".to_string());
     }
 
     ItemFacts {
-        status,
         fixed,
         deps: parser::field_value(&content, "Dependencies"),
     }
 }
 
-/// False for a missing or empty value, `TBD`, `TODO`, and a bracketed template
-/// placeholder such as `[command]`.
+/// Everything from an item's heading to the next item or section. Other readers
+/// stop at any `###` heading, which could cut off a field that holds the item
+/// (`orch_whole_item`).
+fn whole_item(plan: &PlanFile, line: usize) -> Vec<&str> {
+    let mut fence = false;
+    plan.lines[line..]
+        .iter()
+        .map(String::as_str)
+        .take_while(|text| {
+            if text.starts_with("```") || text.starts_with("~~~") {
+                fence = !fence;
+            }
+            fence
+                || !(text.starts_with("## ")
+                    || text.starts_with("### ") && parser::parse_work_item_id(text).is_some())
+        })
+        .collect()
+}
+
+/// False for a missing value, one with no words, `TBD` or `TODO` with or without
+/// a note, an HTML comment, and a value that opens with a bracketed template
+/// placeholder such as `[command]` (`orch_is_filled_in`).
 fn is_filled_in(value: &str) -> bool {
-    let value = value
-        .trim()
-        .trim_matches('`')
-        .trim()
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
-    if matches!(value.as_str(), "" | "-" | "tbd" | "todo")
-        || value.starts_with("tbd:")
-        || value.starts_with("todo:")
-    {
+    let value = value.trim_matches(|c: char| c.is_ascii_whitespace());
+    if words(value).is_empty() || (value.starts_with("<!--") && value.ends_with("-->")) {
         return false;
     }
-    // `[ -f x ]` is a shell test, not a placeholder.
-    let placeholder = value.ends_with(']')
-        && value
-            .strip_prefix('[')
-            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_alphanumeric()));
+    let value = value.trim_start_matches(['`', '*', '_', ' ', '\t']);
+    let marker = |word: &str| {
+        value
+            .get(..word.len())
+            .filter(|start| start.eq_ignore_ascii_case(word))
+            .map(|start| (start == word, &value[word.len()..]))
+            .filter(|(_, rest)| !rest.starts_with(|c: char| c.is_ascii_alphanumeric()))
+    };
+    if marker("TBD").is_some() {
+        return false;
+    }
+    // "Todo items sync" is a sentence; "todo: decide" and "TODO decide" are not.
+    if let Some((upper, rest)) = marker("TODO") {
+        let next = rest.trim_start_matches(|c: char| c.is_ascii_whitespace());
+        if upper || !next.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+            return false;
+        }
+    }
+    // `[ -f x ]` is a shell test and `[text](url)` a link, not placeholders.
+    let placeholder = value.strip_prefix('[').is_some_and(|rest| {
+        rest.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && rest
+                .split_once(']')
+                .is_some_and(|(_, after)| !after.starts_with(['(', '[']))
+    });
     !placeholder
+}
+
+/// Split text on ASCII spaces and punctuation and on dashes. Other characters,
+/// including every non-Latin letter, count as part of a word.
+fn words(text: &str) -> Vec<&str> {
+    text.split(|c: char| {
+        c.is_ascii_whitespace() || c.is_ascii_punctuation() || matches!(c, '—' | '–')
+    })
+    .filter(|word| !word.is_empty())
+    .collect()
 }
 
 /// Every reason an item's dependencies keep it in Draft. A dependency only has
@@ -194,19 +295,21 @@ fn dependency_reasons(
     deps: &str,
     known_ids: &HashSet<String>,
 ) -> Vec<String> {
-    if next::deps_none(deps) {
-        return Vec::new();
+    match words(deps).as_slice() {
+        [] => return Vec::new(),
+        [word] if word.eq_ignore_ascii_case("none") => return Vec::new(),
+        _ => {}
     }
     let tokens = parser::dep_refs(deps);
     let mut reasons = Vec::new();
     if has_prose(deps, &tokens) {
-        let text = deps.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text = deps.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
         reasons.push(format!("Dependencies cannot be checked: {text}"));
     }
     for token in &tokens {
         let is_item = token.contains(':') || parser::is_item_token(token);
         if !is_item {
-            match graph.module_status(token, &item.child) {
+            match graph.module_claim(token, &item.child) {
                 "Ready" | "In Progress" | "Complete" => {}
                 "Unknown" => reasons.push(format!("depends on module {token} (not found)")),
                 status => reasons.push(format!("depends on module {token} ({status})")),
@@ -219,21 +322,26 @@ fn dependency_reasons(
             }
             continue;
         }
-        let found = if token.contains(':') {
-            match graph.resolve_ref(token, "") {
-                RefResolution::Found(dep) => Some(dep),
-                _ => None,
+        let (child, id) = token.split_once(':').unwrap_or((&item.child, token));
+        let mut found: Vec<&WorkItem> = graph
+            .items
+            .iter()
+            .filter(|dep| dep.id == id && dep.child.eq_ignore_ascii_case(child))
+            .collect();
+        if found.is_empty() && !token.contains(':') {
+            found = graph.items.iter().filter(|dep| dep.id == id).collect();
+        }
+        match found.as_slice() {
+            [] => reasons.push(format!("depends on {token} (not found)")),
+            [dep] => {
+                if !matches!(
+                    dep.status.as_str(),
+                    "Ready" | "In Progress" | "Merged" | "Complete"
+                ) {
+                    reasons.push(format!("depends on {token} ({})", dep.status));
+                }
             }
-        } else {
-            match graph.resolve_ref(token, &item.child) {
-                RefResolution::Found(dep) => Some(dep),
-                _ => graph.find(token),
-            }
-        };
-        match found.map(|dep| dep.status.as_str()) {
-            Some("Ready" | "In Progress" | "Merged" | "Complete") => {}
-            Some(status) => reasons.push(format!("depends on {token} ({status})")),
-            None => reasons.push(format!("depends on {token} (not found)")),
+            _ => reasons.push(format!("depends on {token} ({})", next::DUPLICATE)),
         }
     }
     reasons
@@ -242,18 +350,16 @@ fn dependency_reasons(
 /// True when `deps` holds words besides the recognised references and "and".
 fn has_prose(deps: &str, tokens: &[String]) -> bool {
     let mut rest = deps;
-    let mut words = String::new();
+    let mut prose = String::new();
     for token in tokens {
         if let Some(at) = rest.find(token.as_str()) {
-            words.push_str(&rest[..at]);
-            words.push(' ');
+            prose.push_str(&rest[..at]);
+            prose.push(' ');
             rest = &rest[at + token.len()..];
         }
     }
-    words.push_str(rest);
-    words
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .any(|word| !word.is_empty() && word != "and")
+    prose.push_str(rest);
+    words(&prose).into_iter().any(|word| word != "and")
 }
 
 /// Write each promotion. Returns the items written and the first error.

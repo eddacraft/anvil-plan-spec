@@ -52,7 +52,7 @@ The contract is in the
 - [x] Work items have observable validation
 - [x] Design D-005 and D-006 are accepted
 - [x] Design Q-001 and Q-002 are answered or their defaults accepted
-- [x] Verification mapping has an independent `PASS` (PROMO@3)
+- [x] Verification mapping has an independent `PASS` (PROMO@8)
 
 ## Work Items
 
@@ -96,7 +96,7 @@ The contract is in the
 - **Verification mapping:** plans/verification/PROMO.mapping.json
 - **Results:** Rust and bash match on output, exit codes, and files for every
   eligibility case and a multi-step scenario. Also fixed `Dependencies: none`
-  (ISS-025) and status edits landing inside code blocks; found ISS-026. Evidence:
+  (ISS-025); found ISS-026 to ISS-028. Evidence:
   [PROMO.evidence.md](../execution/PROMO.evidence.md)
 - **Files:** `cli/src/{promote,main,orchestrate,next,parser}.rs`, `bin/aps`,
   `lib/orchestrate.sh`, `test/promote.sh`, `test/fixtures/`

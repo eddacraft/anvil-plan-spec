@@ -1,0 +1,45 @@
+expect: hold CASE-001 | depends on BILL-001 (unclear)
+# CASE Module
+
+| ID | Owner | Status |
+| --- | --- | --- |
+| CASE | @t | Ready |
+
+**Last reviewed:** 2026-12-24
+
+## Purpose
+
+Fixture.
+
+## Work Items
+
+### CASE-001: Item CASE-001
+
+- **Status:** Draft
+- **Intent:** Do the thing
+- **Expected Outcome:** The thing is done
+- **Validation:** `true`
+- **Dependencies:** BILL-001
+
+@@ billing.aps.md
+# BILLING Module
+
+| ID | Owner | Status |
+| --- | --- | --- |
+| BILLING | @t | Ready |
+
+**Last reviewed:** 2026-12-24
+
+## Purpose
+
+Fixture.
+
+## Work Items
+
+### BILL-001: Item BILL-001
+
+  ```markdown
+## Example
+  ```
+
+- **Status:** Draft

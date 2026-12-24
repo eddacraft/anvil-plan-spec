@@ -1,0 +1,43 @@
+expect: hold CASE-001 | module CASE is Draft
+expect: promote CASE-002
+# CASE Module
+
+| ID | Owner | Status |
+| --- | --- | --- |
+| CASE | @t | Draft |
+
+**Last reviewed:** 2026-12-24
+
+## Purpose
+
+Fixture.
+
+## Work Items
+
+### CASE-001: Item CASE-001
+
+- **Status:** Draft
+- **Intent:** Do the thing
+- **Expected Outcome:** The thing is done
+- **Validation:** `true`
+@@ other.aps.md
+# CASE Module
+
+| ID | Owner | Status |
+| --- | --- | --- |
+| CASE | @t | Ready |
+
+**Last reviewed:** 2026-12-24
+
+## Purpose
+
+Fixture.
+
+## Work Items
+
+### CASE-002: Item CASE-002
+
+- **Status:** Draft
+- **Intent:** Do the thing
+- **Expected Outcome:** The thing is done
+- **Validation:** `true`

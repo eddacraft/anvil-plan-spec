@@ -44,7 +44,11 @@
     },
     {
       "id": "cli-suite",
-      "invocation": "bash test/run.sh"
+      "invocation": "APS_PWSH=$PWSH_BIN APS_REQUIRE_PWSH=1 bash test/run.sh"
+    },
+    {
+      "id": "release-parity",
+      "invocation": "APS_PWSH=$PWSH_BIN APS_REQUIRE_PWSH=1 bash test/release-parity.sh"
     },
     {
       "id": "orchestrate",

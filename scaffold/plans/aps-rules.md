@@ -157,7 +157,8 @@ reset or block.
 there. Projects can make that a standing decision with `proactive_promote: true`
 in `.aps/config.yml`: eligible items are then promoted automatically after
 `aps complete`, and by agents running `aps promote --apply`. It is off by
-default, and modules are never promoted automatically.
+default, covers only the plan named by `plans_dir` in the same file, and never
+promotes modules. `aps promote --apply` itself does not check the setting.
 
 An item is eligible when:
 

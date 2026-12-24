@@ -47,10 +47,8 @@ fn flush_target(buffer: &[String], mode: RewriteMode, value: &str) -> Vec<String
     let mut status_idx = None;
     let mut validation_idx = None;
     let mut last_meta: isize = -1;
-    let fenced = parser::fence_mask(buffer);
     for (i, line) in buffer.iter().enumerate() {
-        // The first Status outside a code block, matching the readers.
-        if status_idx.is_none() && !fenced[i] && line.starts_with("- **Status:**") {
+        if line.starts_with("- **Status:**") {
             status_idx = Some(i);
         }
         if line.starts_with("- **Validation:**") {
@@ -66,7 +64,7 @@ fn flush_target(buffer: &[String], mode: RewriteMode, value: &str) -> Vec<String
     match mode {
         RewriteMode::Promote => {
             let mut out = buffer.to_vec();
-            // Eligibility requires a Status line, so there is always one here.
+            // Eligibility requires exactly one Status line, outside code blocks.
             if let Some(si) = status_idx {
                 let eol = if out[si].ends_with('\r') { "\r" } else { "" };
                 out[si] = format!("- **Status:** Ready{eol}");
@@ -78,8 +76,7 @@ fn flush_target(buffer: &[String], mode: RewriteMode, value: &str) -> Vec<String
             let status_line = format!("- **Status:** {value}");
             if let Some(si) = status_idx {
                 let mut out = buffer.to_vec();
-                let eol = if out[si].ends_with('\r') { "\r" } else { "" };
-                out[si] = format!("{status_line}{eol}");
+                out[si] = status_line;
                 return out;
             }
             let last_meta = if last_meta < 0 {
@@ -134,10 +131,16 @@ pub fn rewrite_work_item(
     let mut out: Vec<String> = Vec::with_capacity(lines.len() + 1);
     let mut buffer: Vec<String> = Vec::new();
     let mut in_target = false;
-    let fenced = parser::fence_mask(&lines);
+    // Promotion skips headings inside code blocks (ISS-001). The other modes keep
+    // their long-standing behaviour, shared with the release closeout in all
+    // three CLIs (ISS-027).
+    let fenced = if mode == RewriteMode::Promote {
+        parser::fence_mask(&lines)
+    } else {
+        vec![false; lines.len()]
+    };
 
     for (index, line) in lines.into_iter().enumerate() {
-        // Headings inside code blocks neither start nor end an item (ISS-001).
         if fenced[index] {
             if in_target {
                 buffer.push(line);
@@ -178,8 +181,29 @@ pub fn rewrite_work_item(
         out.extend(flush_target(&buffer, mode, value));
     }
 
-    fs::write(path, out.join("\n"))
-        .map_err(|err| format!("Rewrite failed for {id} in {path}: {err}"))
+    let text = out.join("\n");
+    let written = if mode == RewriteMode::Promote {
+        replace_file(Path::new(path), &text)
+    } else {
+        fs::write(path, text)
+    };
+    written.map_err(|err| format!("Rewrite failed for {id} in {path}: {err}"))
+}
+
+/// Replace a file in one step, keeping its permissions, so that a failed write
+/// leaves the original intact (`orch_replace_file`).
+fn replace_file(path: &Path, text: &str) -> io::Result<()> {
+    // A rename would replace a read-only file; honour its permissions instead.
+    fs::OpenOptions::new().write(true).open(path)?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let sibling = path.with_file_name(format!(".{name}.aps-tmp.{}", std::process::id()));
+    let result = fs::copy(path, &sibling)
+        .and_then(|_| fs::write(&sibling, text))
+        .and_then(|()| fs::rename(&sibling, path));
+    if result.is_err() {
+        let _ = fs::remove_file(&sibling);
+    }
+    result
 }
 
 /// `<plan_root>/../.aps/context` (`orch_context_root`).

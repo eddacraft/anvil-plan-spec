@@ -300,7 +300,9 @@ A `Draft` item becomes `Ready` by human decision. A project can make that a
 standing decision with `proactive_promote: true` in `.aps/config.yml`.
 
 - **Setting on:** run `aps promote --apply` after changing plan items and when
-  `aps next` finds nothing. No further approval is needed for what it promotes.
+  `aps next` finds nothing. First move undecided points in `Notes:` to
+  `Open questions:`, because the command does not check notes. The setting covers
+  only the plan named by `plans_dir` in the same file. No further approval is needed for what it promotes.
   Tell the user what was promoted and which held items need a decision.
 - **Setting off or absent:** `aps promote` is a read-only preview. Run it with
   `--apply` only when the user asks.

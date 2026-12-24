@@ -1,11 +1,11 @@
 {
   "format": "obligation-first-verification/mapping@1",
-  "planRevision": "PROMO@3",
+  "planRevision": "PROMO@8",
   "author": "lead (Claude Opus 5.6)",
   "obligations": [
     {
       "id": "PROMO-ELIG",
-      "revision": 2,
+      "revision": 3,
       "statement": "An item becomes Ready through promotion only when every eligibility condition in the design holds.",
       "owner": "@aneki",
       "origin": "new",
@@ -156,6 +156,14 @@
       "failureObservable": "judgement"
     },
     {
+      "id": "PROMO-WRITERS",
+      "revision": 1,
+      "statement": "aps start, aps complete and aps release close write item statuses as they did before this change, and identically in every CLI that has the command.",
+      "owner": "@aneki",
+      "origin": "inherited",
+      "failureObservable": "equivalence"
+    },
+    {
       "id": "PROMO-ADOPT",
       "revision": 1,
       "statement": "Before this repository enables the setting, questions in Notes move to Open questions, and the owner approves the preview; afterwards undecided items and Draft modules stay Draft.",
@@ -166,7 +174,7 @@
   ],
   "mappings": [
     {
-      "obligation": "PROMO-ELIG@2",
+      "obligation": "PROMO-ELIG@3",
       "subject": "eligibility check in cli/src/promote.rs and lib/orchestrate.sh",
       "expected": "Each failing condition alone keeps an otherwise eligible item in Draft; each eligible variant is promoted.",
       "methods": [
@@ -234,11 +242,61 @@
               "promoted-mixed-case",
               "duplicate-id",
               "dep-decision-unknown",
-              "dep-decision-continuation"
+              "dep-decision-continuation",
+              "status-fenced-first",
+              "dep-status-fenced",
+              "fence-tilde",
+              "fence-nested",
+              "fence-unclosed",
+              "validation-tbd-note",
+              "validation-todo-note",
+              "validation-comment",
+              "validation-question-mark",
+              "validation-placeholder-note",
+              "eligible-validation-shell-test",
+              "eligible-validation-link",
+              "eligible-intent-todo-word",
+              "dep-prose-nonlatin",
+              "dep-partly-prose-nonlatin",
+              "module-note",
+              "module-id-shared",
+              "status-second",
+              "status-second-ready",
+              "dep-status-indented-fence",
+              "dep-status-comment",
+              "dep-status-second",
+              "module-dep-note",
+              "module-dep-shared",
+              "dep-ready-prose-nonlatin",
+              "eligible-dep-dash",
+              "fence-indented-section",
+              "fence-indented-item",
+              "comment-hides-gate",
+              "comment-unclosed",
+              "subheading-before-gate",
+              "dep-duplicate",
+              "dep-unclear-file",
+              "eligible-comment",
+              "eligible-indented-example",
+              "module-table-in-comment",
+              "module-table-in-fence",
+              "module-table-in-indented-fence",
+              "module-dep-table-in-comment",
+              "status-under-subheading",
+              "deps-under-subheading",
+              "deps-second",
+              "validation-second",
+              "eligible-template-module",
+              "eligible-template-simple",
+              "template-simple-same-id",
+              "eligible-comment-after-item",
+              "comment-item-before-gate",
+              "comment-field-in-item",
+              "dep-commented-item"
             ],
             "completeness": {
-              "argument": "Lists each design rule: every status and module status value, each required field missing, empty, TBD/TODO, placeholder and fenced, each gate field set, empty and mixed-case plus each exempt value, and every item and module dependency status. Values not repeated per field share one reader. Rules are a conjunction, so single failures suffice.",
-              "basis": "PROMO-ELIG@2"
+              "argument": "Lists each design rule: every status and module status value, with a note, and with a module ID shared by two files; the same for module dependencies; each required field missing, empty, TBD/TODO with and without a note, comment, punctuation only, placeholder and fenced, plus values that only look like placeholders; each gate field set, empty and mixed-case plus each exempt value; every item dependency status; a second Status line, or one in a code block, an indented code block or a comment, on the item and on its dependency; unclosed, nested and mixed code fences; an indented code block or comment holding a heading; a module table inside a code block or comment, for the item's own module and a dependency; a gate, Status or Dependencies line under a subheading, and a second Dependencies line; the shipped module templates with their commented example kept, and commented items and fields elsewhere; a dependency ID defined twice, or in a file with such a block; dependency prose in Latin and non-Latin script. Values not repeated per field share one reader. Rules are a conjunction, so single failures suffice.",
+              "basis": "PROMO-ELIG@3"
             },
             "inputMapping": "Entry <id> is test/fixtures/promote-cases/<id>.case, run by Rust test promote_exhaustive_<id with underscores>. A further test fails if files, tests and this list differ."
           }
@@ -464,10 +522,60 @@
               "promoted-mixed-case",
               "duplicate-id",
               "dep-decision-unknown",
-              "dep-decision-continuation"
+              "dep-decision-continuation",
+              "status-fenced-first",
+              "dep-status-fenced",
+              "fence-tilde",
+              "fence-nested",
+              "fence-unclosed",
+              "validation-tbd-note",
+              "validation-todo-note",
+              "validation-comment",
+              "validation-question-mark",
+              "validation-placeholder-note",
+              "eligible-validation-shell-test",
+              "eligible-validation-link",
+              "eligible-intent-todo-word",
+              "dep-prose-nonlatin",
+              "dep-partly-prose-nonlatin",
+              "module-note",
+              "module-id-shared",
+              "status-second",
+              "status-second-ready",
+              "dep-status-indented-fence",
+              "dep-status-comment",
+              "dep-status-second",
+              "module-dep-note",
+              "module-dep-shared",
+              "dep-ready-prose-nonlatin",
+              "eligible-dep-dash",
+              "fence-indented-section",
+              "fence-indented-item",
+              "comment-hides-gate",
+              "comment-unclosed",
+              "subheading-before-gate",
+              "dep-duplicate",
+              "dep-unclear-file",
+              "eligible-comment",
+              "eligible-indented-example",
+              "module-table-in-comment",
+              "module-table-in-fence",
+              "module-table-in-indented-fence",
+              "module-dep-table-in-comment",
+              "status-under-subheading",
+              "deps-under-subheading",
+              "deps-second",
+              "validation-second",
+              "eligible-template-module",
+              "eligible-template-simple",
+              "template-simple-same-id",
+              "eligible-comment-after-item",
+              "comment-item-before-gate",
+              "comment-field-in-item",
+              "dep-commented-item"
             ],
             "completeness": {
-              "argument": "The PROMO-ELIG@2 domain; each held entry asserts its own reason text.",
+              "argument": "The PROMO-ELIG@3 domain; each held entry asserts its own reason text.",
               "basis": "PROMO-EXPLAIN@1"
             },
             "inputMapping": "The expect line of each .case file."
@@ -606,13 +714,14 @@
           "limits": {
             "inputRelation": "The same fixture copied for each CLI.",
             "observationBoundary": "Combined output, exit code and resulting plan files.",
-            "environment": "Same machine, UTC date and APS_STALE_DAYS."
+            "environment": "Same machine, UTC date and APS_STALE_DAYS. Every case also runs under LC_ALL=C."
           }
         }
       ],
       "assumptions": [],
       "residual": [
-        "PowerShell has no orchestration commands; only its lint is compared."
+        "PowerShell has no orchestration commands; only its lint is compared here. PROMO-WRITERS covers release close.",
+        "On a module table with CRLF line endings, bash holds every item, with the reason \"module --- is ---\", and Rust does not (ISS-026, existing defect). It fails safe. The owner is asked to accept this at pull request review."
       ],
       "rejected": [],
       "justification": "The parity harness already exists and only needs new fixtures."
@@ -743,7 +852,7 @@
           "method": "example-test",
           "scope": "integration",
           "limits": {
-            "cases": "Read-only second module file and directory.",
+            "cases": "Read-only second module file and directory; in bash, a copy that writes part of the file and then fails. The plan file keeps its contents.",
             "oracle": "File contents, stdout and exit code compared with expected values.",
             "doubles": "None; real files in a temporary directory."
           }
@@ -870,6 +979,30 @@
       "justification": "Prose correctness needs a reader; markdownlint covers only style."
     },
     {
+      "obligation": "PROMO-WRITERS@1",
+      "subject": "status writes in start, complete and release close",
+      "expected": "No difference between CLIs, or from the base revision.",
+      "methods": [
+        {
+          "method": "equivalence-check",
+          "scope": "integration",
+          "role": "primary",
+          "limits": {
+            "inputRelation": "test/release-parity.sh cases in Rust, bash and PowerShell; the merged fixture in test/cli-parity.sh; and the merged, orchestrate and promote fixtures, with CRLF and code-block variants, in the base and new CLIs with the setting absent, false and invalid.",
+            "observationBoundary": "Combined output, exit code and resulting plan files.",
+            "environment": "Same machine and UTC date. APS_PWSH and APS_REQUIRE_PWSH=1 are set, so a skipped PowerShell leg fails."
+          }
+        }
+      ],
+      "assumptions": [],
+      "residual": [
+        "Status lines inside code blocks keep their existing handling (ISS-027).",
+        "The base comparison is run once per candidate and recorded; it is not a permanent test."
+      ],
+      "rejected": [],
+      "justification": "The rewriter is shared with release close, so a change made for promotion can reach it."
+    },
+    {
       "obligation": "PROMO-ADOPT@1",
       "subject": "PROMO-005 in this repository",
       "expected": "The preview the owner approved matches what is promoted.",
@@ -893,11 +1026,13 @@
     }
   ],
   "review": {
-    "planRevision": "PROMO@3",
+    "planRevision": "PROMO@8",
     "reviewer": "independent pre-Ready mapping reviewer (Claude Sonnet 5.6)",
     "discrepancies": [
-      "ADVISORY: dep-decision-unknown must hold two items naming the same unknown decision; the .case file does so.",
-      "ADVISORY: decision numbers repeat across modules, and any record of the number counts. Intended: it matches lint."
+      "PROMO@4 to PROMO@7: REPLAN. Further inputs that were promoted or held wrongly; each is now a domain entry.",
+      "ADVISORY: the structure hold does not name the line that causes it.",
+      "ADVISORY: outside promote, bash still joins a repeated field and Rust reads the first, as at the base revision.",
+      "ADVISORY: ISS-028, the commented example in the templates, is worth scheduling."
     ],
     "disposition": "PASS"
   }

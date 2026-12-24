@@ -83,7 +83,24 @@ the boundary on what agents can authorise for themselves.
 All are optional. An `Open questions:` or `Approval Gate:` field counts unless
 its value is `None`, `N/A`, or `-`; an empty field counts, so a mistake holds the
 item back rather than releasing it. Field names match in any letter case.
-Fenced code blocks are ignored.
+Fenced code blocks are ignored. Because an example must never pass for the real
+thing, an item is held when:
+
+- it has a second `Status:` or `Dependencies:` line, one below a `###`
+  subheading, or a `Status:` line inside a code block
+- its module file has a code block or HTML comment that is unclosed, or that holds
+  a fence, field, heading, or module table that could change how the item or its
+  module is read
+
+An item held for these reasons never satisfies another item's dependency. A
+commented example outside an item, as in the module templates, does no harm: it is
+never promoted and never satisfies a dependency. A dependency also needs an ID
+that is defined once, and a module dependency a status with no note.
+
+Like every APS field, these count only as `- **Name:**` at the start of a line. A
+`###` subheading does not end the search for a gate. A `##` heading ends the item,
+and other HTML such as `<pre>` is not interpreted. A decision counts as recorded
+wherever its `D-NNN` appears in the plan, as in lint.
 
 Questions left in `Notes:` cannot be detected reliably, which
 is why they need a field.
@@ -158,11 +175,14 @@ in other trees still count when resolving dependencies.
 - **D-005:** Use a separate `Promoted:` line that also prevents re-promotion
   after a reversal. _Agreed 2026-12-24._
 - **D-006:** `aps promote` previews unless given `--apply`. _Agreed 2026-12-24._
-- **D-007:** Unclear input holds an item back: annotated statuses, empty gate
-  fields, placeholders, and duplicate IDs are all ineligible. _Decided during
+- **D-007:** Unclear input holds an item back: annotated item or module
+  statuses, empty gate fields, placeholders, `TBD` or `TODO` with a note,
+  duplicate IDs, and code blocks that readers could interpret differently are all
+  ineligible. _Decided during
   delivery, 2026-12-24._
 - **D-008:** Two changes reach projects that do not opt in: `Dependencies: none`
-  counts as no dependencies in any letter case, and lint warns (W024) on a Ready
+  counts as no dependencies in any letter case (and bash reads non-Latin text
+  there the same way in every locale), and lint warns (W024) on a Ready
   item with unresolved `Open questions:`. _Decided during delivery,
   2026-12-24._
 

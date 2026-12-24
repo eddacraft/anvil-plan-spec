@@ -31,7 +31,8 @@ you do not require eddacraft's `dev-loop` or its drain-mode support leaves.
    and explicit non-scope. Propose a wave only for genuinely independent items.
 6. Never mark an item complete until its validation evidence is fresh.
 7. When `aps next` finds nothing and `.aps/config.yml` contains
-   `proactive_promote: true`, run `aps promote --apply` and query again. If the
+   `proactive_promote: true` for that plan, run `aps promote --apply` and query
+   again. If the
    queue is still empty, report what holds the remaining items and hand them to
    the planner. Never edit an item or module to make it eligible. With the
    setting off, leave promotion to a human.
