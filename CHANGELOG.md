@@ -40,6 +40,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Lint checks hand-written progress counts (CIB-020)** — a new lint warning,
+  **W027**, flags a module whose stated `N/M` count disagrees with its work items,
+  in all three CLIs. Modules with no stated count get no warning, and neither do
+  counts of coordinated items in other modules.
+
 - **Blocked items must say why (CIB-019)** — the rules now ask a `Blocked` status
   for a reason, a lift condition anyone can check, and a date, and ask for a hold
   to be re-checked instead of repeated. A new lint warning, **W026**, flags a

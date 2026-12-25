@@ -714,7 +714,7 @@ is promoted back to the relevant module.
 
 ### CIB-020: Check stated progress counts against item statuses
 
-- **Status:** Ready
+- **Status:** Complete: 2026-12-25
 - **Promoted:** auto 2026-12-25
 - **Intent:** Stop hand-written `N/M` progress counts from drifting away from
   the work-item statuses they summarise.
@@ -728,6 +728,10 @@ is promoted back to the relevant module.
 - **Identified From:** anvil-001 survey 2026-12-21: stored counts there are
   refreshed by `scripts/aps/index-counts.mjs` and never edited in feature
   PRs. This module's own roll-up count is hand-written.
+- **Results:** New lint warning W027 in Rust, bash, and PowerShell. Items closed
+  without delivery may be left out of the total or kept in it. A count of
+  "coordinated" items, as in the conductor template, is about other modules and is
+  not checked. This module's own count now is.
 - **Files:** `cli/src/lint.rs`, `lib/rules/module.sh`,
   `lib/rules/Module.psm1`, `docs/usage.md`
 - **Confidence:** medium
@@ -797,7 +801,7 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 20/23 work items Complete
+- **Progress:** 21/23 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -824,6 +828,7 @@ is promoted back to the relevant module.
   CIB-018 (`aps audit` reports Ready items whose files are gone) completed on
   2026-12-25.
   CIB-019 (lift conditions on blocked items, and W026) completed on 2026-12-25.
+  CIB-020 (lint checks stated progress counts, W027) completed on 2026-12-25.
 
 ## Decisions
 

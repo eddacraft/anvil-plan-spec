@@ -112,6 +112,7 @@ FIXTURES=(
   "superseded/plans"
   "superseded/plans/modules/other.aps.md"
   "blocked/plans"
+  "progress-count/plans"
   "promote/plans"
 )
 

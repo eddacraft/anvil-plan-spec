@@ -190,27 +190,32 @@ function Get-ApsFieldValue {
     return (@($values | Where-Object { $_ }) -join "`n")
 }
 
-# True when a work item was closed without delivery (Superseded, or its alias
-# Removed), 'Ready' / 'Draft' when it is still waiting, and '' otherwise. Covers
-# the part of parser::item_status that W025 needs.
-function Get-ApsWaitingState {
-    param([string]$Field, [string]$Header)
-    if ($Field) {
-        if ($Field -cmatch '^[^A-Za-z]*(Superseded|Removed)') { return 'Superseded' }
-        if ($Field -cmatch '^[^A-Za-z]*Ready') { return 'Ready' }
-        if ($Field -cmatch '^[^A-Za-z]*(Draft|Proposed)') { return 'Draft' }
+# Status of a work item, or '' when unknown (port of parser::item_status). The
+# Status field wins; without one, the last header suffix such as "— Done" counts.
+function Get-ApsItemStatus {
+    param([string]$File, [object]$Item)
+    $field = Get-ApsFieldValue -Content (Get-ApsPlainContent -File $File -ItemLine $Item.LineNumber) -Field 'Status'
+    if ($field) {
+        switch -Regex -CaseSensitive ($field) {
+            '^[^A-Za-z]*(Complete|Done|Released|Shipped)' { return 'Complete' }
+            '^[^A-Za-z]*(Superseded|Removed)' { return 'Superseded' }
+            '^[^A-Za-z]*(Draft|Proposed)' { return 'Draft' }
+            '^[^A-Za-z]*(Merged|In Progress|Ready|Blocked)' { return $Matches[1] }
+        }
         return ''
     }
-    # Without a Status field, the last suffix such as "— Done" counts.
-    $state = $null
-    $rest = $Header
+    $state = ''
+    $rest = $Item.Header
     while ($rest -match '(—|--)') {
         $rest = $rest.Substring($rest.IndexOf($Matches[1], [StringComparison]::Ordinal) + $Matches[1].Length)
-        if ($rest -match '^ *(superseded|removed)(?![A-Za-z0-9_])') { $state = 'Superseded' }
-        elseif ($rest -match '^ *(complete|done|merged|released|shipped)(?![A-Za-z0-9_])') { $state = '' }
+        switch -Regex ($rest) {
+            '^ *(complete|done|released|shipped)(?![A-Za-z0-9_])' { $state = 'Complete' }
+            '^ *merged(?![A-Za-z0-9_])' { $state = 'Merged' }
+            '^ *(superseded|removed)(?![A-Za-z0-9_])' { $state = 'Superseded' }
+        }
     }
-    if ($null -ne $state) { return $state }
-    if ($Header -cmatch 'Complete') { return '' }
+    if ($state) { return $state }
+    if ($Item.Header -cmatch 'Complete') { return 'Complete' }
     return 'Ready'
 }
 
@@ -226,12 +231,7 @@ function Get-ApsClosedIds {
         $mayClose = [bool](Select-String -LiteralPath $file -Pattern 'superseded|removed' -Quiet -ErrorAction SilentlyContinue)
         foreach ($item in (Get-ApsWorkItems -FilePath $file)) {
             $id = $item.Header.Substring(4, $item.Header.IndexOf(':') - 4)
-            $state = ''
-            if ($mayClose) {
-                $content = Get-ApsPlainContent -File $file -ItemLine $item.LineNumber
-                $state = Get-ApsWaitingState -Field (Get-ApsFieldValue -Content $content -Field 'Status') -Header $item.Header
-            }
-            if ($state -eq 'Superseded') { $null = $closed.Add($id) } else { $null = $open.Add($id) }
+            if ($mayClose -and (Get-ApsItemStatus -File $file -Item $item) -eq 'Superseded') { $null = $closed.Add($id) } else { $null = $open.Add($id) }
         }
     }
     return @($closed | Where-Object { -not $open.Contains($_) })
@@ -244,12 +244,11 @@ function Test-W025ClosedDependency {
     param([string]$File, [string]$ItemHeader, [int]$ItemLine, [hashtable]$ChildIds = @{}, [string[]]$ClosedIds = @())
     if ($ClosedIds.Count -eq 0) { return }
 
-    $content = Get-ApsPlainContent -File $File -ItemLine $ItemLine
-    $state = Get-ApsWaitingState -Field (Get-ApsFieldValue -Content $content -Field 'Status') -Header $ItemHeader
-    if ($state -notin @('Ready', 'Draft')) { return }
+    $item = [pscustomobject]@{ Header = $ItemHeader; LineNumber = $ItemLine }
+    if ((Get-ApsItemStatus -File $File -Item $item) -notin @('Ready', 'Draft')) { return }
 
     $seen = @()
-    $deps = Get-ApsFieldValue -Content $content -Field 'Dependencies'
+    $deps = Get-ApsFieldValue -Content (Get-ApsPlainContent -File $File -ItemLine $ItemLine) -Field 'Dependencies'
     foreach ($match in [regex]::Matches($deps, '([A-Za-z0-9][A-Za-z0-9-]*:)?[A-Z]+-[0-9]+')) {
         $token = $match.Value
         $id = $token
@@ -316,4 +315,4 @@ function Invoke-ApsWorkItemLint {
     return (-not $hasErrors)
 }
 
-Export-ModuleMember -Function 'Invoke-ApsWorkItemLint', 'Get-ApsClosedIds'
+Export-ModuleMember -Function 'Invoke-ApsWorkItemLint', 'Get-ApsClosedIds', 'Get-ApsItemStatus'

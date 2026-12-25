@@ -301,6 +301,16 @@ output=$($APS lint "$SCRIPT_DIR/fixtures/blocked/plans" 2>&1) || fail "blocked f
 [[ "$(grep -oE 'W026: ### BLK-[0-9]+' <<<"$output" | tr -dc '0-9\n' | tr '\n' ' ')" == "026001 026002 026003 " ]] \
   && pass || fail "W026 should flag BLK-001 to BLK-003 only: $output"
 
+# Test 25b: W027 flags a stated count that disagrees with the items (CIB-020)
+echo -n "Test: W027 stale progress counts... "
+output=$($APS lint "$SCRIPT_DIR/fixtures/progress-count/plans" 2>&1) || fail "progress-count fixture has lint errors"
+for expected in "Progress says 2/4, but 3 of 4 work items are finished" \
+  "Progress says 3/5, but 3 of 4 work items are finished" \
+  "Progress says 2/3, but 1 of 3 work items are finished (1 closed without delivery)"; do
+  grep -qF "$expected" <<<"$output" || fail "W027 missing: $expected"
+done
+[[ $(grep -c "W027" <<<"$output") -eq 3 ]] && pass || fail "W027 should fire three times: $output"
+
 # Test 26: aps audit detects all four finding classes and exits non-zero
 echo -n "Test: audit detects all finding classes... "
 if output=$(cd "$PROJECT_ROOT" && $APS audit --plans test/fixtures/audit/plans 2>&1); then
