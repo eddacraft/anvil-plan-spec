@@ -295,6 +295,12 @@ output=$($APS lint "$SCRIPT_DIR/fixtures/crossdep/" 2>&1) || true
 grep -q "W003.*GHOST-999\|GHOST-999.*W003" <<<"$output" || fail "W003 missing for unknown ID"
 grep -qE "W003.*'(A-001|D-001)'" <<<"$output" && fail "W003 false positive on cross-file ID" || pass
 
+# Test 25a: W026 flags a Blocked item with no reason (CIB-019)
+echo -n "Test: W026 Blocked without a reason... "
+output=$($APS lint "$SCRIPT_DIR/fixtures/blocked/plans" 2>&1) || fail "blocked fixture has lint errors"
+[[ "$(grep -oE 'W026: ### BLK-[0-9]+' <<<"$output" | tr -dc '0-9\n' | tr '\n' ' ')" == "026001 026002 026003 " ]] \
+  && pass || fail "W026 should flag BLK-001 to BLK-003 only: $output"
+
 # Test 26: aps audit detects all four finding classes and exits non-zero
 echo -n "Test: audit detects all finding classes... "
 if output=$(cd "$PROJECT_ROOT" && $APS audit --plans test/fixtures/audit/plans 2>&1); then

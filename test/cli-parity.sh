@@ -111,6 +111,7 @@ FIXTURES=(
   "terminal-suffix/plans"
   "superseded/plans"
   "superseded/plans/modules/other.aps.md"
+  "blocked/plans"
   "promote/plans"
 )
 

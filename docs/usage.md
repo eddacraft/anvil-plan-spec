@@ -117,6 +117,7 @@ Files ending in `.aps.md` keep their normal APS validation rules.
 | W023 | Module         | A `Reasoning:` level (metadata-table column or work-item field) outside the canonical `low \| medium \| high \| max` vocabulary (case-insensitive) — the field is optional, only a present, malformed value warns; `Model:` is never vocabulary-checked |
 | W024 | Work Item      | Status is `Ready` but the item still has unresolved `Open questions:` (anything except `None`, `N/A`, or `-`; an empty field counts) |
 | W025 | Work Item      | A `Ready` or `Draft` item depends on one that was closed without delivery (`Superseded` or `Removed`), so nothing will ever unblock it — re-point it or close it too |
+| W026 | Work Item      | Status is `Blocked` with no reason; a date alone does not count |
 
 > **Nested plans (monorepos).** When `aps lint` is pointed at a federated
 > **parent** `index.aps.md` (one with a `## Child Plans` section), it follows

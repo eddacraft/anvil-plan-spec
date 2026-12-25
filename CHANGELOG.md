@@ -40,6 +40,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Blocked items must say why (CIB-019)** — the rules now ask a `Blocked` status
+  for a reason, a lift condition anyone can check, and a date, and ask for a hold
+  to be re-checked instead of repeated. A new lint warning, **W026**, flags a
+  Blocked item with no reason in all three CLIs.
+
 - **`aps audit` reports Ready items whose files are gone (CIB-018)** — a new
   advisory finding, **A005**, lists each path in `Files:` that matches nothing git
   tracks. Globs and brace lists are expanded, and `(new)` after a path marks one

@@ -265,6 +265,18 @@ function Test-W025ClosedDependency {
     }
 }
 
+# W026: Blocked work item that does not say why (CIB-019). A date on its own is
+# not a reason; #42 is, because it names an issue.
+function Test-W026BlockedReason {
+    param([string]$File, [string]$ItemHeader, [int]$ItemLine)
+    $status = Get-ApsFieldValue -Content (Get-ApsPlainContent -File $File -ItemLine $ItemLine) -Field 'Status'
+    if ($status -cnotmatch '(?s)^[^A-Za-z]*Blocked(.*)$') { return }
+    if ($Matches[1] -notmatch '[^\s0-9!"$-/:-@\[-`{-~—–…]') {
+        Add-ApsResult -Path $File -Type "warning" -Code "W026" `
+            -Message "$ItemHeader`: Blocked with no reason" -Line "$ItemLine"
+    }
+}
+
 # Lint all work items in a file
 function Invoke-ApsWorkItemLint {
     param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{}, [string[]]$ClosedIds = @())
@@ -298,6 +310,7 @@ function Invoke-ApsWorkItemLint {
         Test-W018TerminalValidation -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber -ModuleStatus $moduleStatus
         Test-W024ReadyQuestions -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber
         Test-W025ClosedDependency -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber -ChildIds $ChildIds -ClosedIds $ClosedIds
+        Test-W026BlockedReason -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber
     }
 
     return (-not $hasErrors)

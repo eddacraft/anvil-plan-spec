@@ -217,6 +217,27 @@ check_w025_closed_dependency() {
   done < <(LC_ALL=C orch_dep_refs "$(orch_field_value "$content" "Dependencies")")
 }
 
+# W026: Blocked work item that does not say why (CIB-019). A date on its own is
+# not a reason; #42 is, because it names an issue.
+check_w026_blocked_reason() {
+  local file="$1"
+  local item_header="$2"
+  local item_line="$3"
+
+  local content status
+  content=$(orch_plain_content "$file" "$item_line")
+  status=$(orch_field_value "$content" "Status")
+  [[ "$status" =~ ^[^A-Za-z]*Blocked(.*)$ ]] || return 0
+  status="${BASH_REMATCH[1]}"
+  status="${status//—/}"
+  status="${status//–/}"
+  status="${status//…/}"
+  local LC_ALL=C
+  if [[ "$status" != *"#"* && -z "${status//[[:space:][:digit:][:punct:]]/}" ]]; then
+    add_result "$file" "warning" "W026" "$item_header: Blocked with no reason" "$item_line"
+  fi
+}
+
 # Lint all work items in a file
 lint_work_items() {
   local file="$1"
@@ -248,6 +269,7 @@ lint_work_items() {
     check_w018_terminal_validation "$file" "$header" "$line_num" "$module_status"
     check_w024_ready_questions "$file" "$header" "$line_num"
     check_w025_closed_dependency "$file" "$header" "$line_num"
+    check_w026_blocked_reason "$file" "$header" "$line_num"
   done <<< "$(get_work_items "$file")"
 
   $has_errors && return 1
