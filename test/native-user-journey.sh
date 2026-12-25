@@ -19,7 +19,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 "$APS_BIN" --version >/dev/null
 
-"$APS_BIN" update --help | grep -q -- '--global'
+grep -q -- '--global' <<<"$("$APS_BIN" update --help)"
 
 if APS_HOME="$WORK/no-global" "$APS_BIN" update --global; then
   echo "native user journey: update --global should fail without a global install" >&2
@@ -74,13 +74,13 @@ LIFECYCLE="$WORK/lifecycle"
 cp -R "$ROOT/test/fixtures/orchestrate" "$LIFECYCLE"
 (
   cd "$LIFECYCLE"
-  "$APS_BIN" next auth | grep -qF 'AUTH-003'
+  grep -qF 'AUTH-003' <<<"$("$APS_BIN" next auth)"
   "$APS_BIN" start AUTH-003 >/dev/null
   "$APS_BIN" graph auth >/dev/null
   "$APS_BIN" audit auth --no-run >/dev/null || test $? -eq 1
-  "$APS_BIN" export --json | grep -qF '"work_items"'
+  grep -qF '"work_items"' <<<"$("$APS_BIN" export --json)"
   "$APS_BIN" complete AUTH-003 --learning "native Unix journey" >/dev/null
-  "$APS_BIN" next auth | grep -qF 'AUTH-004'
+  grep -qF 'AUTH-004' <<<"$("$APS_BIN" next auth)"
 )
 
 # Real no-argument public installer -> native Ratatui handoff under a PTY.

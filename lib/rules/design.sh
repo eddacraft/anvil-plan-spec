@@ -24,8 +24,9 @@ check_w015_design() {
 check_w016_design_metadata() {
   local file="$1"
   # Look for a metadata table header and a Status row within the first 20 lines
-  if ! ( head -20 "$file" | grep -qE '^\| *Field *\|' && \
-         head -20 "$file" | grep -qE '^\| *Status *\|' ); then
+  local top
+  top=$(head -20 "$file")
+  if ! { grep -qE '^\| *Field *\|' <<<"$top" && grep -qE '^\| *Status *\|' <<<"$top"; }; then
     add_result "$file" "warning" "W016" "Missing metadata table with Status field"
   fi
 }

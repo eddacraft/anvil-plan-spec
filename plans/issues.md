@@ -715,6 +715,52 @@ full stop, means no dependencies in Rust and bash.
 
 ---
 
+### ISS-034: The session-end hook can fail when many files changed
+
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Open                |
+| Severity   | Low                 |
+| Discovered | 2026-12-24          |
+| Module     | AGENT               |
+
+**Context:** `enforce-plan-update.sh` in the `aps-planning` skill lists changed
+files with `echo … | head -10` under `pipefail`. `head` stops reading early, so
+`echo` can be killed by SIGPIPE and end the script. It happened in 3 of 1,000
+runs with 3,000 changed files, and in none of 3,000 runs with 40.
+
+**Impact:** The hook exits without its own exit code 2 and without the rest of
+its message. The skill is synced from `eddacraft-skills`, so the fix belongs
+there first.
+
+---
+
+### ISS-033: Bash lint sometimes reports a field that is present as missing
+
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-25) |
+| Severity   | Medium              |
+| Discovered | 2026-12-24          |
+| Module     | VAL                 |
+
+**Context:** The bash rules used `echo "$content" | grep -q …` under `pipefail`.
+`grep -q` stops at the first match, so `echo` could be killed by SIGPIPE and the
+match then counted as a failure. Found after `test/promote.sh` failed once in CI
+and passed on a rerun; that log did not show the cause, so the link is likely
+but not proven.
+
+**Impact:** Occasional false lint findings such as E005, and Draft items wrongly
+held by `aps promote`. Under load, required-field checks on one valid item gave
+465 false errors in 144,000 runs. Rust and PowerShell are not affected.
+
+**Resolution:** The rules and test scripts pass text to `grep` with a here-string.
+The same load test now gives no false errors, and `test/run.sh` rejects new pipes
+into `grep -q` or `grep -m`. It also shows the output of a failed orchestrate or
+promote script.
+
+---
+
 ### ISS-032: Promotion skips folders it cannot read without saying so
 
 | Field      | Value      |

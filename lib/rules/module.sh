@@ -58,7 +58,7 @@ check_w017_last_reviewed() {
   status=$(get_status "$file")
 
   # Only active modules are required to be fresh
-  echo "$status" | grep -qiE '^(ready|in progress)' || return 0
+  grep -qiE '^(ready|in progress)' <<<"$status" || return 0
 
   local reviewed
   reviewed=$(grep -m1 -oE '^\*\*Last reviewed:\*\* *[0-9]{4}-[0-9]{2}-[0-9]{2}' "$file" \
@@ -102,7 +102,7 @@ check_w002_conductor_refs() {
     local line_num content id
     while IFS=: read -r line_num content; do
       for id in $(echo "$content" | grep -oE '[A-Z]+-[0-9]{3}'); do
-        if ! echo " ${APS_TREE_IDS:-} " | grep -qw "$id"; then
+        if ! grep -qw "$id" <<<" ${APS_TREE_IDS:-} "; then
           add_result "$file" "warning" "W002" "Cross-module reference '$id' not found in plan tree" "$line_num"
         fi
       done

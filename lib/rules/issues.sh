@@ -42,24 +42,24 @@ check_w010_issue_fields() {
 
     # Get content until next ### or ## heading
     local issue_content
-    issue_content=$(echo "$issues_content" | awk -v start="$line_num" '
+    issue_content=$(awk -v start="$line_num" '
       NR >= start && NR == start { found=1; next }
       found && /^###? / { exit }
       found { print }
-    ')
+    ' <<<"$issues_content")
 
     # Check for Status field in table
-    if ! echo "$issue_content" | grep -qE '^\| *Status *\|'; then
+    if ! grep -qE '^\| *Status *\|' <<<"$issue_content"; then
       add_result "$file" "warning" "W010" "$issue_id: Missing Status field in metadata table" "$line_num"
     fi
 
     # Check for Discovered field
-    if ! echo "$issue_content" | grep -qE '^\| *Discovered *\|'; then
+    if ! grep -qE '^\| *Discovered *\|' <<<"$issue_content"; then
       add_result "$file" "warning" "W010" "$issue_id: Missing Discovered field (traceability)" "$line_num"
     fi
 
     # Check for Severity field
-    if ! echo "$issue_content" | grep -qE '^\| *Severity *\|'; then
+    if ! grep -qE '^\| *Severity *\|' <<<"$issue_content"; then
       add_result "$file" "warning" "W010" "$issue_id: Missing Severity field in metadata table" "$line_num"
     fi
   done <<< "$issue_headers"
@@ -84,24 +84,24 @@ check_w011_question_fields() {
 
     # Get content until next ### or ## heading
     local question_content
-    question_content=$(echo "$questions_content" | awk -v start="$line_num" '
+    question_content=$(awk -v start="$line_num" '
       NR >= start && NR == start { found=1; next }
       found && /^###? / { exit }
       found { print }
-    ')
+    ' <<<"$questions_content")
 
     # Check for Status field in table
-    if ! echo "$question_content" | grep -qE '^\| *Status *\|'; then
+    if ! grep -qE '^\| *Status *\|' <<<"$question_content"; then
       add_result "$file" "warning" "W011" "$question_id: Missing Status field in metadata table" "$line_num"
     fi
 
     # Check for Discovered field
-    if ! echo "$question_content" | grep -qE '^\| *Discovered *\|'; then
+    if ! grep -qE '^\| *Discovered *\|' <<<"$question_content"; then
       add_result "$file" "warning" "W011" "$question_id: Missing Discovered field (traceability)" "$line_num"
     fi
 
     # Check for Priority field
-    if ! echo "$question_content" | grep -qE '^\| *Priority *\|'; then
+    if ! grep -qE '^\| *Priority *\|' <<<"$question_content"; then
       add_result "$file" "warning" "W011" "$question_id: Missing Priority field in metadata table" "$line_num"
     fi
   done <<< "$question_headers"
