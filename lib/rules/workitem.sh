@@ -238,6 +238,27 @@ check_w026_blocked_reason() {
   fi
 }
 
+# W028: a release hold with nothing to lift it, or an intent the tools do not know
+# and so treat as a hold (REL-006).
+check_w028_release_intent() {
+  local file="$1"
+  local item_header="$2"
+  local item_line="$3"
+
+  local problem
+  # shellcheck disable=SC2016 # an awk program
+  problem=$(orch_plain_content "$file" "$item_line" | LC_ALL=C awk "$ORCH_AWK_INTENT"'
+    { C[++n] = $0 }
+    END {
+      read_intent(C, n)
+      if (!INTENT_KNOWN) printf "Release intent \047%s\047 is not candidate, hold, or never, so it counts as hold", INTENT_WORD
+      else if (INTENT == "hold" && HOLD_CONDITION == "") printf "Release intent is hold with no Hold condition"
+    }')
+  if [[ -n "$problem" ]]; then
+    add_result "$file" "warning" "W028" "$item_header: $problem" "$item_line"
+  fi
+}
+
 # Lint all work items in a file
 lint_work_items() {
   local file="$1"
@@ -256,6 +277,10 @@ lint_work_items() {
   local module_status
   module_status=$(get_status "$file")
 
+  # Few plans use release intents, so skip that check when none can be there
+  local has_intent=false
+  grep -qiE 'release[[:blank:]]*intent' "$file" 2>/dev/null && has_intent=true
+
   # Process each work item
   while IFS=: read -r line_num header; do
     [[ -z "$header" ]] && continue
@@ -270,6 +295,7 @@ lint_work_items() {
     check_w024_ready_questions "$file" "$header" "$line_num"
     check_w025_closed_dependency "$file" "$header" "$line_num"
     check_w026_blocked_reason "$file" "$header" "$line_num"
+    if $has_intent; then check_w028_release_intent "$file" "$header" "$line_num"; fi
   done <<< "$(get_work_items "$file")"
 
   $has_errors && return 1

@@ -738,7 +738,7 @@ them the way A005 does would add findings to existing plans.
 
 | Field      | Value               |
 | ---------- | ------------------- |
-| Status     | Open                |
+| Status     | Closed (2026-12-25) |
 | Severity   | Low                 |
 | Discovered | 2026-12-25          |
 | Module     | REL                 |
@@ -750,6 +750,10 @@ that state existed.
 **Impact:** A module whose remaining items were all delivered stays In Progress
 after closeout, and someone must mark it Complete by hand. `aps release status`
 counts the item as open too. A fix has to land in Rust, bash, and PowerShell.
+
+**Resolution (REL-006):** In all three CLIs, a superseded item no longer keeps its
+module open, and `status` counts it as closed without delivery. A module that is
+itself `Superseded` keeps that status.
 
 ---
 

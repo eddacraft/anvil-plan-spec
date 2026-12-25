@@ -1350,6 +1350,50 @@ orch_plain_content() {
   '
 }
 
+# parser::release_intent (REL-006): the Release intent and Hold condition fields of
+# the item lines C[1..n], code blocks removed. Sets INTENT (candidate, hold, or
+# never), INTENT_WORD (as written), INTENT_KNOWN, and HOLD_CONDITION. An unknown
+# value counts as a hold. Run under LC_ALL=C.
+# shellcheck disable=SC2034 # used by lib/release.sh and lib/rules/workitem.sh
+ORCH_AWK_INTENT='
+function labelled_value(C, n, want,   i, body, at, label, v, out) {
+  LABEL_FOUND = 0; out = ""
+  for (i = 1; i <= n; i++) {
+    if (LABEL_FOUND) {
+      if (C[i] !~ /^[ \t]/) break
+      v = C[i]; gsub(/^[ \t]+|[ \t]+$/, "", v)
+      if (v == "") break
+      sub(/^- /, "", v)
+      out = out (out == "" ? "" : " ") v
+      continue
+    }
+    if (substr(C[i], 1, 4) != "- **") continue
+    body = substr(C[i], 5); at = index(body, "**")
+    if (!at) continue
+    label = substr(body, 1, at - 1); v = substr(body, at + 2)
+    if (label ~ /:$/) sub(/:$/, "", label)
+    else if (substr(v, 1, 1) == ":") v = substr(v, 2)
+    else continue
+    gsub(/[ \t]+/, "", label)
+    if (tolower(label) != want) continue
+    gsub(/^[ \t]+|[ \t]+$/, "", v)
+    LABEL_FOUND = 1; out = v
+  }
+  return out
+}
+function read_intent(C, n,   v, w) {
+  HOLD_CONDITION = labelled_value(C, n, "holdcondition")
+  v = labelled_value(C, n, "releaseintent")
+  INTENT = "candidate"; INTENT_WORD = ""; INTENT_KNOWN = 1
+  if (!LABEL_FOUND) return
+  sub(/^[ \t`*"]+/, "", v)
+  if (match(v, /^[A-Za-z0-9_-]+/)) INTENT_WORD = substr(v, 1, RLENGTH)
+  w = tolower(INTENT_WORD)
+  INTENT_KNOWN = (w == "candidate" || w == "hold" || w == "never")
+  INTENT = INTENT_KNOWN ? w : "hold"
+}
+'
+
 # Inspect a gate field in plain item content, matching its name in any letter
 # case. Prints "present" when the field exists and, on a second line, "set" when
 # it holds the item back: anything except None, N/A, or - on its own.

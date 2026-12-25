@@ -276,6 +276,45 @@ function Test-W026BlockedReason {
     }
 }
 
+# First value of a field with its continuation lines, or $null (port of
+# parser::labelled_value). Names are compared without spaces or letter case.
+function Get-ApsLabelledValue {
+    param([string[]]$Content, [string]$Want)
+    $value = $null
+    foreach ($line in $Content) {
+        if ($null -ne $value) {
+            if ($line -notmatch '^[ \t]' -or -not $line.Trim(' ', "`t")) { break }
+            $value = "$value $($line.Trim(' ', "`t") -replace '^- ', '')".TrimStart(' ')
+            continue
+        }
+        if ($line -cnotmatch '^- \*\*(.*?)\*\*(.*)$') { continue }
+        $label = $Matches[1]
+        $rest = $Matches[2]
+        if ($label.EndsWith(':')) { $label = $label.Substring(0, $label.Length - 1) }
+        elseif ($rest.StartsWith(':')) { $rest = $rest.Substring(1) }
+        else { continue }
+        if (($label -replace '[ \t]', '').ToLowerInvariant() -ceq $Want) { $value = $rest.Trim(' ', "`t") }
+    }
+    return $value
+}
+
+# W028: a release hold with nothing to lift it, or an intent the tools do not know
+# and so treat as a hold (REL-006).
+function Test-W028ReleaseIntent {
+    param([string]$File, [string]$ItemHeader, [int]$ItemLine)
+    $content = Get-ApsPlainContent -File $File -ItemLine $ItemLine
+    $value = Get-ApsLabelledValue -Content $content -Want 'releaseintent'
+    if ($null -eq $value) { return }
+
+    $word = [regex]::Match($value, '\A[ \t`*"]*([A-Za-z0-9_-]*)').Groups[1].Value
+    if ($word -notin @('candidate', 'hold', 'never')) {
+        $problem = "Release intent '$word' is not candidate, hold, or never, so it counts as hold"
+    } elseif ($word -eq 'hold' -and -not (Get-ApsLabelledValue -Content $content -Want 'holdcondition')) {
+        $problem = 'Release intent is hold with no Hold condition'
+    } else { return }
+    Add-ApsResult -Path $File -Type "warning" -Code "W028" -Message "$ItemHeader`: $problem" -Line "$ItemLine"
+}
+
 # Lint all work items in a file
 function Invoke-ApsWorkItemLint {
     param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{}, [string[]]$ClosedIds = @())
@@ -299,6 +338,9 @@ function Invoke-ApsWorkItemLint {
     # Module status gates W018 (terminal modules are exempt archives)
     $moduleStatus = Get-ApsStatus -FilePath $File
 
+    # Few plans use release intents, so skip that check when none can be there
+    $hasIntent = [bool]($lines -match 'release[ \t]*intent')
+
     $items = Get-ApsWorkItems -FilePath $File
     foreach ($item in $items) {
         Test-W001IdFormat -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber
@@ -310,6 +352,7 @@ function Invoke-ApsWorkItemLint {
         Test-W024ReadyQuestions -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber
         Test-W025ClosedDependency -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber -ChildIds $ChildIds -ClosedIds $ClosedIds
         Test-W026BlockedReason -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber
+        if ($hasIntent) { Test-W028ReleaseIntent -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber }
     }
 
     return (-not $hasErrors)

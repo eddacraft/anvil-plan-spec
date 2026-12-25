@@ -23,6 +23,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `aps audit` now verifies these items, running any Validation command they
   carry. Rust and bash agree.
 
+- **Release closeout no longer waits for superseded items (ISS-036)** — `aps release
+  close` marks a module Complete when its only other items are `Superseded` or
+  `Removed`, and leaves the status of a superseded module alone. `aps release
+  status` counts such items as closed without delivery, not open. Same behaviour in
+  all three CLIs.
+
 - **Bash lint no longer reports a present field as missing (ISS-033)** — a
   timing bug in the bash CLI could occasionally cause a false finding such as
   E005, or make `aps promote` hold an eligible item. Rust and PowerShell were
@@ -39,6 +45,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   existed. Same behaviour in Rust, bash, and PowerShell.
 
 ### Added
+
+- **Hold merged work back from a release (REL-006)** — work items accept optional
+  `Release intent:` (`candidate`, `hold`, or `never`) and `Hold condition:` fields.
+  `aps release status` lists held items and what each waits for, `notes` sets them
+  apart, and `close` leaves them as they are. Merged items marked `never` become
+  Complete without a `Released:` line. A new lint warning, **W028**, flags a hold
+  with no condition and unknown values, which count as a hold. Plans without the
+  fields are unaffected. Same behaviour in Rust, bash, and PowerShell.
 
 - **Cross-module callouts (CIB-023)** — the rules describe `Coordinates with:`,
   `Supersedes:`, and `Superseded by:` as optional notes for readers that do not

@@ -165,6 +165,13 @@ reset or block.
   they are answered; `aps lint` warns (W024) if the item is already Ready
 - **Approval Gate:** What a person must approve before this item becomes Ready
 - **Promoted:** Written by `aps promote`; see below
+- **Release intent:** Whether merged work may ship: `candidate` (the default),
+  `hold` (not until `Hold condition:` is met), or `never` (nothing to ship, such
+  as docs or internal work). `aps release` treats any other value as `hold`, and
+  `aps lint` warns (W028) on it
+- **Hold condition:** What must happen before held work ships, stated so that
+  anyone can check it. Only a person lifts a hold: change the intent to
+  `candidate` or remove both fields. Keep a held item `Merged` until then
 
 A standing intake module, which stays open and keeps collecting small findings,
 can add two triage fields to its items. Other modules do not need them:

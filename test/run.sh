@@ -311,6 +311,12 @@ for expected in "Progress says 2/4, but 3 of 4 work items are finished" \
 done
 [[ $(grep -c "W027" <<<"$output") -eq 3 ]] && pass || fail "W027 should fire three times: $output"
 
+# Test 25c: W028 flags a hold with no condition and unknown intents (REL-006)
+echo -n "Test: W028 release intents... "
+output=$($APS lint "$SCRIPT_DIR/fixtures/release-intent/plans" 2>&1) || fail "release-intent fixture has lint errors"
+[[ "$(grep -oE 'W028: ### [A-Z]+-[0-9]+' <<<"$output" | grep -oE '[0-9]+$' | tr '\n' ' ')" == "004 005 012 " ]] \
+  && pass || fail "W028 should flag PAY-004, PAY-005 and PAY-012 only: $output"
+
 # Test 26: aps audit detects all four finding classes and exits non-zero
 echo -n "Test: audit detects all finding classes... "
 if output=$(cd "$PROJECT_ROOT" && $APS audit --plans test/fixtures/audit/plans 2>&1); then

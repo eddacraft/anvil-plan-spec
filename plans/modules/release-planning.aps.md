@@ -332,7 +332,7 @@ The pattern is generic enough to extract.
 
 ### REL-006: Hold merged work back from a release
 
-- **Status:** Ready
+- **Status:** In Progress
 - **Intent:** Let a work item say that merged work must not ship yet, and what
   has to happen first.
 - **Expected Outcome:** Work items accept optional `Release intent:`
@@ -351,6 +351,11 @@ The pattern is generic enough to extract.
   on 2026-12-25.
 - **Confidence:** medium
 - **Dependencies:** REL-005
+- **Results:** Built to the design in all three CLIs, with lint W028 and the
+  ISS-036 fix. `test/release-parity.sh` compares `status`, `notes`, `close`, and
+  `close --apply` on the `release-intent` fixture. On 25 generated plans the three
+  CLIs gave the same release output and files. Lint agreed too, except in bash on
+  files with CRLF line endings, which it already misread (ISS-026).
 
 ## Execution Strategy
 

@@ -83,8 +83,8 @@ Held back from this release:
 ```
 
 - A held item with no condition shows `until: no condition given`.
-- When the release record names a held item under `## What Ships`, `status` and
-  `close` warn that the two disagree. `close` still leaves the item alone.
+- When the release record names a held item under `## What Ships`, all three
+  commands warn that the two disagree. `close` still leaves the item alone.
 - In `notes`, held items go under a last heading that says to remove it before
   publishing. This covers an item marked `Complete` while its hold was still set.
 - The extra count and the extra sections appear only when there is something to
