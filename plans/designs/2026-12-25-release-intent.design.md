@@ -2,7 +2,7 @@
 
 | Field   | Value                                                      |
 | ------- | ---------------------------------------------------------- |
-| Status  | Draft                                                      |
+| Status  | Accepted                                                   |
 | Created | 2026-12-25                                                 |
 | Modules | [release-planning](../modules/release-planning.aps.md)     |
 | Scope   | Say that merged work must not ship yet, and what lifts that |
@@ -125,7 +125,7 @@ A new warning, W028, in all three CLIs, on an item with:
 
 ## Decisions
 
-All proposed, for the owner to accept or change.
+Accepted by the owner on 2026-12-25.
 
 - **D-001:** Two optional fields, `Release intent:` and `Hold condition:`, with the
   three values above.
@@ -136,17 +136,16 @@ All proposed, for the owner to accept or change.
   still exits 0.
 - **D-005:** Fix ISS-036 in the same change.
 
-## Open Questions
+## Resolved Questions
 
-- **Q-001:** What should `close` do with a merged `never` item?
-  _Proposed: mark it `Complete` with the release date, but add no `Released:`
-  line._ Leaving it `Merged` would mean finishing each one by hand, and its module
-  could not close; anvil-001 has 53 of them.
-- **Q-002:** Should the tools also read anvil-001's spelling, `releaseIntent:` and
-  `holdCondition:`?
-  _Proposed: yes, when written as a list field at the start of a line._ That
-  covers 249 of its intents without edits. Until the rest are rewritten, `close`
-  would treat those items as having no intent.
+- **Q-001:** `close` marks a merged `never` item `Complete` with the release date,
+  but adds no `Released:` line. Leaving it `Merged` would mean finishing each one by
+  hand, and its module could not close; anvil-001 has 53 of them. _Accepted
+  2026-12-25._
+- **Q-002:** The tools also read anvil-001's spelling, `releaseIntent:` and
+  `holdCondition:`, when written as a list field at the start of a line. That covers
+  249 of its intents without edits. Until the rest are rewritten, `close` treats
+  those items as having no intent. _Accepted 2026-12-25._
 
 ## Testing
 
