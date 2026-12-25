@@ -107,6 +107,38 @@ metadata table instead of `Complete`:
 A conductor that recurs should say so in its `## Notes` so readers don't wait
 for a completion that will never come.
 
+## Standing intake modules
+
+Some conductors are a standing inbox: a place for small fixes and findings that
+are too narrow for a module of their own. This repo's
+[continuous-improvement backlog](../plans/modules/continuous-improvement-backlog.aps.md)
+is one. It never closes, even when every item in it is Complete. Keep its status
+at `In Progress` instead of `Recurring`, because `aps next` offers items only from
+modules that are `Ready` or `In Progress`.
+
+An intake collects items faster than anyone works through them, so two optional
+work-item fields help with triage:
+
+| Field       | Question it answers         | Suggested values                              |
+| ----------- | --------------------------- | --------------------------------------------- |
+| `Priority:` | How much does it matter?    | `high`, `medium`, `low`                       |
+| `Currency:` | Should it be picked up now? | `current`, `next-cut`, `backlog`, `stale`     |
+
+- `current` — pick it up now
+- `next-cut` — wanted in the next release
+- `backlog` — worth doing later
+- `stale` — check that it still applies before doing anything else
+
+```markdown
+- **Priority:** high
+- **Currency:** next-cut
+```
+
+The two are independent: a high-priority item can still wait for the next release.
+Both are guidance for standing modules only. No template requires them, `aps lint`
+does not check the values, so a project that uses `P0`–`P3` can keep them, and
+`aps next` does not order by them.
+
 ## How the linter helps
 
 `aps lint` is conductor-aware (see the [lint code reference](usage.md#aps-lint)):

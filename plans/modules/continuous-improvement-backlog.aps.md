@@ -761,7 +761,7 @@ is promoted back to the relevant module.
 
 ### CIB-022: Document triage fields for standing intake modules
 
-- **Status:** Ready
+- **Status:** Complete: 2026-12-25
 - **Promoted:** auto 2026-12-25
 - **Intent:** Give standing intake modules a shared way to say how bad an item
   is and whether it should be picked up now.
@@ -774,6 +774,8 @@ is promoted back to the relevant module.
 - **Identified From:** anvil-001 survey 2026-12-21: 427 items carry
   `Priority:` (P0–P3) and 123 carry `Currency:`
   (`current | next-cut | backlog | stale`).
+- **Results:** Described in `aps-rules.md` and `docs/conductor-modules.md`, which
+  also gains a section on standing intake modules.
 - **Files:** `scaffold/plans/aps-rules.md`, `docs/`
 - **Confidence:** low
 - **Dependencies:** none
@@ -801,7 +803,7 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 21/23 work items Complete
+- **Progress:** 22/23 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -829,6 +831,7 @@ is promoted back to the relevant module.
   2026-12-25.
   CIB-019 (lift conditions on blocked items, and W026) completed on 2026-12-25.
   CIB-020 (lint checks stated progress counts, W027) completed on 2026-12-25.
+  CIB-022 (triage fields for standing intake modules) completed on 2026-12-25.
 
 ## Decisions
 
