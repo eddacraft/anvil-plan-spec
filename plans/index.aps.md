@@ -88,7 +88,7 @@ release narratives live in [`plans/releases/`](./releases/).
 | [team-coordination](./modules/team-coordination.aps.md) | Multi-human, multi-agent claims, handoffs, and visibility | Draft |
 | [progress-journal](./modules/progress-journal.aps.md) | Standing modules, create-only progress journals, computed counts | Draft |
 | [work-surfaces](./modules/work-surfaces.aps.md) | GitHub/Linear/Jira tracker interoperability, Slack/Teams overlays, optional adoption | Draft |
-| [proactive-promotion](./modules/proactive-promotion.aps.md) | Opt-in promotion of eligible Draft items to keep a Ready backlog | In Progress |
+| [proactive-promotion](./modules/proactive-promotion.aps.md) | Opt-in promotion of eligible Draft items to keep a Ready backlog | Complete |
 | [cli-redesign](./modules/cli-redesign.aps.md)         | Solo/team CLI command rethink, binary upgrade, harness expansion | In Progress |
 | [monorepo](./modules/monorepo.aps.md)         | Nested index.aps.md plans, federated lint + orchestration | Complete |
 | [package-views](./modules/package-views.aps.md) | CLI tooling for the tagged monorepo tier (`Packages:` lint, next filter, generated views) | Complete |

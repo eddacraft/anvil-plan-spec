@@ -46,7 +46,11 @@ examples, installer behaviour, or validation behaviour** (the dogfood
 module's scope). Concretely:
 
 - Executing a work item → its status, and `Results:` for non-trivial items
-- Discovering new work → add a `Draft` work item to the owning module
+- Discovering new work → add a `Draft` work item to the owning module.
+  `proactive_promote` is on here, so a complete Draft item in an approved module
+  becomes `Ready` automatically. Put undecided questions under
+  `Open questions:` and required sign-off under `Approval Gate:`; text in
+  `Notes:` does not hold an item back
 - Making a judgment call → record it in the module's `## Decisions`
 - Hitting a bug or open question → log it in
   [plans/issues.md](plans/issues.md) (`ISS-NNN` / `Q-NNN`)

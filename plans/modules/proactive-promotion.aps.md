@@ -2,7 +2,7 @@
 
 | ID    | Owner  | Priority | Status |
 | ----- | ------ | -------- | ------ |
-| PROMO | @aneki | high     | In Progress |
+| PROMO | @aneki | high     | Complete |
 
 **Last reviewed:** 2026-12-25
 
@@ -149,7 +149,7 @@ The contract is in the
 
 ### PROMO-005: Turn it on in this repository
 
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-25
 - **Intent:** Prove the setting on a real backlog before recommending it.
 - **Expected Outcome:** Questions held in `Notes:` on this repo's Draft items
   are moved to `Open questions:` first. The setting is then enabled, eligible
@@ -158,6 +158,9 @@ The contract is in the
 - **Validation:** `./bin/aps promote` preview reviewed by the owner before
   enabling; `./bin/aps next` offers an item afterwards; `./bin/aps lint plans`
 - **Verification mapping:** plans/verification/PROMO.mapping.json
+- **Results:** The setting is on (PR #178). The seven items the owner approved were
+  promoted, and nothing else was. Evidence:
+  [PROMO.evidence.md](../execution/PROMO.evidence.md)
 - **Files:** `.aps/config.yml`,
   `plans/modules/continuous-improvement-backlog.aps.md`
 - **Approval Gate:** The owner approves the preview before the setting is

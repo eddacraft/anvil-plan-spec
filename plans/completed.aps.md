@@ -7,7 +7,7 @@
 | ------- | ---------- |
 | Scope   | ALL        |
 | Status  | Active     |
-| Updated | 2026-12-19 |
+| Updated | 2026-12-25 |
 
 ## Purpose
 
@@ -33,6 +33,11 @@ not yet part of a published release.
 | CIB-007 | continuous-improvement | Fallback CLI version surface (PR #157) | Complete: 2026-09-29 |
 | CIB-008 | continuous-improvement | Release-rule hardening and lint parity (PR #156) | Complete: 2026-09-29 |
 | REL-005 | release-planning | `aps release` in Rust, bash and PowerShell (PR #169) | Complete: 2026-12-19 |
+| PROMO-001 | proactive-promotion | Promotion rules and optional fields (PR #174) | Complete: 2026-12-24 |
+| PROMO-002 | proactive-promotion | `aps promote` command (PR #174) | Complete: 2026-12-24 |
+| PROMO-003 | proactive-promotion | `proactive_promote` setting (PR #174) | Complete: 2026-12-24 |
+| PROMO-004 | proactive-promotion | Planner and conductor promotion rules (PR #174) | Complete: 2026-12-24 |
+| PROMO-005 | proactive-promotion | Setting turned on in this repository (PR #178) | Complete: 2026-12-25 |
 
 REL-005's Rust phase shipped in `v0.9.0`; the bash and PowerShell phases
 (PR #169) completed it and, with it, the release-planning module.
