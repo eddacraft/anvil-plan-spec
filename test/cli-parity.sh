@@ -109,6 +109,8 @@ FIXTURES=(
   "link-root/plans"
   "merged/plans"
   "terminal-suffix/plans"
+  "superseded/plans"
+  "superseded/plans/modules/other.aps.md"
   "promote/plans"
 )
 
@@ -194,7 +196,7 @@ echo ""
 # Export parity (INTEGRATIONS-002): `aps export` must be byte-identical
 # between bash and Rust — exit code included. (No PowerShell surface,
 # matching the next/rollup precedent.)
-EXPORT_FIXTURES=("valid" "monorepo/plans" "pkgnext/plans" "orchestrate/plans" "merged/plans" "terminal-suffix/plans")
+EXPORT_FIXTURES=("valid" "monorepo/plans" "pkgnext/plans" "orchestrate/plans" "merged/plans" "terminal-suffix/plans" "superseded/plans")
 for fx in "${EXPORT_FIXTURES[@]}"; do
   target="$SCRIPT_DIR/fixtures/$fx"
   b=$("$BASH_APS" export --plans "$target" 2>&1); brc=$?
@@ -256,38 +258,42 @@ rm -rf "$MERGED_TMP"
 
 echo ""
 
+# Run each step in a bash copy and a Rust copy of a fixture, comparing output,
+# exit code, and the resulting plan files.
+# Usage: compare_steps fixture "step args" ...
+compare_steps() {
+  local fixture="$1" tmp step b r brc rrc
+  local -a step_args
+  shift
+  tmp="$(mktemp -d)"
+  cp -R "$SCRIPT_DIR/fixtures/$fixture" "$tmp/bash"
+  cp -R "$SCRIPT_DIR/fixtures/$fixture" "$tmp/rust"
+  for step in "$@"; do
+    read -r -a step_args <<<"$step"
+    b=$(cd "$tmp/bash" && "$BASH_APS" "${step_args[@]}" --plans plans 2>&1 </dev/null); brc=$?
+    r=$(cd "$tmp/rust" && "$MERGED_RUST" "${step_args[@]}" --plans plans 2>&1 </dev/null); rrc=$?
+    r=${r//"$tmp/rust"/"$tmp/bash"}
+    if [[ "$b" == "$r" && $brc -eq $rrc ]] && diff -r "$tmp/bash" "$tmp/rust" >/dev/null; then
+      echo -e "${GREEN}OK${NC} $fixture: $step (rc=$brc)"
+    else
+      echo -e "${RED}DIVERGE${NC} $fixture: $step bash vs Rust (rc $brc vs $rrc):"
+      diff <(printf '%s\n' "$b") <(printf '%s\n' "$r") | sed 's/^/    /' | head -10
+      diff -r "$tmp/bash" "$tmp/rust" | sed 's/^/    /' | head -10
+      fail=1
+    fi
+  done
+  rm -rf "$tmp"
+}
+
 # Finished items written as a header suffix or as Released / Shipped (CIB-016).
-SUFFIX_TMP="$(mktemp -d)"
-cp -R "$SCRIPT_DIR/fixtures/terminal-suffix" "$SUFFIX_TMP/bash"
-cp -R "$SCRIPT_DIR/fixtures/terminal-suffix" "$SUFFIX_TMP/rust"
-suffix_steps=(
-  "graph"
-  "next"
-  "next suffix"
-  "audit --no-run"
-  "start SFX-001"
-  "start SFX-003"
-  "start SFX-009"
-  "start SFX-004"
-  "complete SFX-005"
-  "complete SFX-003"
-)
-for step in "${suffix_steps[@]}"; do
-  read -r -a step_args <<<"$step"
-  b=$(cd "$SUFFIX_TMP/bash" && "$BASH_APS" "${step_args[@]}" --plans plans 2>&1 </dev/null); brc=$?
-  r=$(cd "$SUFFIX_TMP/rust" && "$MERGED_RUST" "${step_args[@]}" --plans plans 2>&1 </dev/null); rrc=$?
-  r=${r//"$SUFFIX_TMP/rust"/"$SUFFIX_TMP/bash"}
-  if [[ "$b" == "$r" && $brc -eq $rrc ]] &&
-    diff -r "$SUFFIX_TMP/bash/plans" "$SUFFIX_TMP/rust/plans" >/dev/null; then
-    echo -e "${GREEN}OK${NC} terminal-suffix: $step (rc=$brc)"
-  else
-    echo -e "${RED}DIVERGE${NC} terminal-suffix: $step bash vs Rust (rc $brc vs $rrc):"
-    diff <(printf '%s\n' "$b") <(printf '%s\n' "$r") | sed 's/^/    /' | head -10
-    diff -r "$SUFFIX_TMP/bash/plans" "$SUFFIX_TMP/rust/plans" | sed 's/^/    /' | head -10
-    fail=1
-  fi
-done
-rm -rf "$SUFFIX_TMP"
+compare_steps terminal-suffix "graph" "next" "next suffix" "audit --no-run" \
+  "start SFX-001" "start SFX-003" "start SFX-009" "start SFX-004" \
+  "complete SFX-005" "complete SFX-003"
+
+# Items closed without delivery (CIB-017).
+compare_steps superseded "graph" "next" "audit --no-run" "promote" \
+  "start SUP-001" "start SUP-003" "start OTH-002" "complete SUP-005" \
+  "start SUP-008"
 
 echo ""
 

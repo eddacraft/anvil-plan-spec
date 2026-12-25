@@ -130,6 +130,7 @@ pub fn lint_target_with_ids(target: &str) -> Result<(LintReport, HashSet<String>
         index_files.extend(parser::find_aps_files(Path::new(&troot)));
     }
     let tree_ids = build_id_index(&index_files);
+    let closed_ids = build_closed_ids(&index_files);
 
     // MONO-007: per-child ID registry feeds prefix-aware W003; W020 surfaces
     // cross-tree ID collisions when a federation parent is in scope.
@@ -140,7 +141,7 @@ pub fn lint_target_with_ids(target: &str) -> Result<(LintReport, HashSet<String>
     check_cross_tree_collisions(&mut report, &files, &child_ids);
     check_cross_tree_module_collisions(&mut report, &files, &child_module_ids);
     for file in &files {
-        lint_file(&mut report, file, &tree_ids, &child_ids);
+        lint_file(&mut report, file, &tree_ids, &child_ids, &closed_ids);
     }
     Ok((report, tree_ids))
 }
@@ -439,11 +440,38 @@ fn build_id_index(files: &[String]) -> HashSet<String> {
     ids
 }
 
+/// IDs of work items closed without delivery (`build_closed_ids`), for W025. An
+/// ID that is also defined by an item in any other state is left out.
+fn build_closed_ids(files: &[String]) -> HashSet<String> {
+    let mut closed = HashSet::new();
+    let mut open = HashSet::new();
+    for file in files.iter().filter(|file| file.ends_with(".aps.md")) {
+        let Ok(plan) = PlanFile::load(file) else {
+            continue;
+        };
+        for item in plan.work_items() {
+            let Some(id) = parser::parse_work_item_id(&item.header) else {
+                continue;
+            };
+            let content = parser::outside_fences(&plan.item_content(item.line));
+            let field = parser::field_value(&content, "Status");
+            if parser::item_status(&field, &item.header) == parser::SUPERSEDED {
+                closed.insert(id.to_string());
+            } else {
+                open.insert(id.to_string());
+            }
+        }
+    }
+    closed.retain(|id| !open.contains(id));
+    closed
+}
+
 fn lint_file(
     report: &mut LintReport,
     path: &str,
     tree_ids: &HashSet<String>,
     child_ids: &ChildRegistry,
+    closed_ids: &HashSet<String>,
 ) {
     let kind = parser::file_type(path);
     report.files.push((path.to_string(), kind));
@@ -455,7 +483,9 @@ fn lint_file(
 
     match kind {
         FileType::Index => lint_index(report, &plan),
-        FileType::Module | FileType::Simple => lint_module(report, &plan, tree_ids, child_ids),
+        FileType::Module | FileType::Simple => {
+            lint_module(report, &plan, tree_ids, child_ids, closed_ids)
+        }
         FileType::Issues => lint_issues(report, &plan),
         FileType::Design => lint_design(report, &plan),
         FileType::Release => lint_release(report, &plan),
@@ -708,6 +738,7 @@ fn lint_module(
     plan: &PlanFile,
     tree_ids: &HashSet<String>,
     child_ids: &ChildRegistry,
+    closed_ids: &HashSet<String>,
 ) {
     if !plan.has_section("## Purpose") {
         report.add(
@@ -761,7 +792,7 @@ fn lint_module(
     check_w023_reasoning(report, plan);
 
     if plan.has_section("## Work Items") {
-        lint_work_items(report, plan, tree_ids, child_ids);
+        lint_work_items(report, plan, tree_ids, child_ids, closed_ids);
     }
 }
 
@@ -1024,6 +1055,7 @@ fn lint_work_items(
     plan: &PlanFile,
     tree_ids: &HashSet<String>,
     child_ids: &ChildRegistry,
+    closed_ids: &HashSet<String>,
 ) {
     // Uppercase-only IDs for the dependency known-set, matching
     // `grep -oE '^### [A-Z]+-[0-9]+:'`.
@@ -1047,6 +1079,7 @@ fn lint_work_items(
         check_w003_dependencies(report, plan, item.line, &all_ids, tree_ids, child_ids);
         check_w018_terminal_validation(report, plan, &item.header, item.line, &module_status);
         check_w024_ready_questions(report, plan, &item.header, item.line);
+        check_w025_closed_dependency(report, plan, &item.header, item.line, child_ids, closed_ids);
     }
 }
 
@@ -1063,6 +1096,50 @@ fn check_w024_ready_questions(report: &mut LintReport, plan: &PlanFile, header: 
             format!("{header}: Ready with unresolved Open questions"),
             Some(line),
         );
+    }
+}
+
+/// W025: a Ready or Draft work item that depends on one closed without delivery
+/// (CIB-017). Nothing will ever satisfy that dependency, so a person must
+/// re-point or close the item.
+fn check_w025_closed_dependency(
+    report: &mut LintReport,
+    plan: &PlanFile,
+    header: &str,
+    line: usize,
+    child_ids: &ChildRegistry,
+    closed_ids: &HashSet<String>,
+) {
+    if closed_ids.is_empty() {
+        return;
+    }
+    let content = parser::outside_fences(&plan.item_content(line));
+    let status = parser::item_status(&parser::field_value(&content, "Status"), header);
+    if status != "Ready" && status != "Draft" {
+        return;
+    }
+
+    let mut seen = HashSet::new();
+    for token in parser::dep_refs(&parser::field_value(&content, "Dependencies")) {
+        // A cross-tree reference counts only when that child is in scope (D-003).
+        let id = match token.split_once(':') {
+            Some((child, id)) => {
+                if !child_ids.get(child).is_some_and(|ids| ids.contains(id)) {
+                    continue;
+                }
+                id
+            }
+            None => token.as_str(),
+        };
+        if closed_ids.contains(id) && seen.insert(token.clone()) {
+            report.add(
+                &plan.path,
+                Severity::Warning,
+                "W025",
+                format!("{header}: depends on '{token}', which was closed without delivery"),
+                Some(line),
+            );
+        }
     }
 }
 
@@ -1169,13 +1246,14 @@ fn check_w001_id_format(report: &mut LintReport, plan: &PlanFile, header: &str, 
 fn check_e005_required_fields(report: &mut LintReport, plan: &PlanFile, header: &str, line: usize) {
     let content = plan.item_content(line);
 
-    // Terminal items are exempt: `- **Status:** <done|complete|merged|released|shipped>\b`.
+    // Finished and closed items are exempt:
+    // `- **Status:** <done|complete|merged|released|shipped|superseded|removed>\b`.
     let status = content
         .iter()
         .find_map(|l| l.strip_prefix("- **Status:**"))
         .map(str::trim_start)
         .unwrap_or("");
-    if is_terminal_status(status) {
+    if is_terminal_status(status) || starts_with_word(status, &["superseded", "removed"]) {
         return;
     }
 
@@ -1197,16 +1275,22 @@ fn check_e005_required_fields(report: &mut LintReport, plan: &PlanFile, header: 
 }
 
 fn is_terminal_status(status: &str) -> bool {
+    starts_with_word(
+        status,
+        &["done", "complete", "merged", "released", "shipped"],
+    )
+}
+
+/// `^(word|…)\b`, case-insensitive.
+fn starts_with_word(status: &str, words: &[&str]) -> bool {
     let lower = status.to_lowercase();
-    ["done", "complete", "merged", "released", "shipped"]
-        .iter()
-        .any(|word| {
-            lower.starts_with(word)
-                && !lower[word.len()..]
-                    .chars()
-                    .next()
-                    .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
-        })
+    words.iter().any(|word| {
+        lower.starts_with(word)
+            && !lower[word.len()..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
 }
 
 fn check_w003_dependencies(
@@ -1918,7 +2002,7 @@ mod tests {
             FileType::Issues => lint_issues(&mut report, &plan),
             FileType::Design => lint_design(&mut report, &plan),
             FileType::Release => lint_release(&mut report, &plan),
-            _ => lint_module(&mut report, &plan, &tree_ids, &child_ids),
+            _ => lint_module(&mut report, &plan, &tree_ids, &child_ids, &HashSet::new()),
         }
         report
     }

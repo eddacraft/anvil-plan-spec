@@ -262,8 +262,12 @@ orch_header_state() {
       rest="$em"
     fi
     suffix="${rest#"${rest%%[! ]*}"}"
-    if [[ "$suffix" =~ ^(complete|done|released|shipped|merged)([^a-z0-9_]|$) ]]; then
-      [[ "${BASH_REMATCH[1]}" == "merged" ]] && state="Merged" || state="Complete"
+    if [[ "$suffix" =~ ^(complete|done|released|shipped|merged|superseded|removed)([^a-z0-9_]|$) ]]; then
+      case "${BASH_REMATCH[1]}" in
+        merged) state="Merged" ;;
+        superseded|removed) state="Superseded" ;;
+        *) state="Complete" ;;
+      esac
     fi
   done
 
@@ -272,7 +276,9 @@ orch_header_state() {
 
 # Status of a work item from its Status field and header. The field wins;
 # without one, the header suffix of a compacted item counts, then Ready.
-# Released and Shipped read as Complete. Mirrors parser::item_status.
+# Released and Shipped read as Complete. Superseded and its alias Removed mean
+# closed without delivery (CIB-017): never offered or started, and not enough to
+# satisfy a dependency. Mirrors parser::item_status.
 # Usage: orch_item_status "field" "header"
 orch_item_status() {
   local field="$1" header="$2" state
@@ -286,6 +292,10 @@ orch_item_status() {
 
   if [[ "$field" =~ ^[^A-Za-z]*(Released|Shipped) ]]; then
     echo "Complete"
+    return
+  fi
+  if [[ "$field" =~ ^[^A-Za-z]*(Superseded|Removed) ]]; then
+    echo "Superseded"
     return
   fi
   orch_normalize_status "$field" "Ready"
@@ -1614,8 +1624,8 @@ orch_promote_fixed_reasons() {
     code="${rest%%|*}"
     rest="${rest#*|}"
     at="${rest##*|}"
-    # E005 repeats the filled-in check above.
-    [[ "$code" != "E005" && "$at" =~ ^[0-9]+$ ]] || continue
+    # E005 repeats the filled-in check above, and W025 the dependency check.
+    [[ "$code" != "E005" && "$code" != "W025" && "$at" =~ ^[0-9]+$ ]] || continue
     if (( at >= line && at <= last )); then
       echo "lint $code: ${rest%|*}"
     fi

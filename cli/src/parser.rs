@@ -723,6 +723,10 @@ pub fn normalize_status(raw: &str, fallback: &str) -> String {
     "Unknown".to_string()
 }
 
+/// Closed without being delivered (CIB-017). Never offered or started, and does
+/// not satisfy a dependency. `Removed` is an alias.
+pub const SUPERSEDED: &str = "Superseded";
+
 /// Status of a work item (`orch_item_status`). The `Status:` field wins; without
 /// one, the header suffix of a compacted item counts, then `Ready`. `Released`
 /// and `Shipped` read as `Complete` here but not in [`normalize_status`], because
@@ -739,6 +743,9 @@ pub fn item_status(field: &str, header: &str) -> String {
     if letters.starts_with("Released") || letters.starts_with("Shipped") {
         return "Complete".to_string();
     }
+    if letters.starts_with("Superseded") || letters.starts_with("Removed") {
+        return SUPERSEDED.to_string();
+    }
     normalize_status(field, "Ready")
 }
 
@@ -751,6 +758,8 @@ fn header_state(header: &str) -> Option<&'static str> {
         ("released", "Complete"),
         ("shipped", "Complete"),
         ("merged", "Merged"),
+        ("superseded", SUPERSEDED),
+        ("removed", SUPERSEDED),
     ];
     let lower = header.to_ascii_lowercase();
     let mut rest = lower.as_str();
@@ -1151,6 +1160,10 @@ mod tests {
         for (field, header, expected) in [
             ("Released/Shipped via v1.0", "### A-001: T", "Complete"),
             ("Shipped", "### A-001: T", "Complete"),
+            ("Superseded by ADR-12", "### A-001: T", "Superseded"),
+            ("Removed: 2026-12-01", "### A-001: T", "Superseded"),
+            ("", "### A-001: T — Superseded by A-002", "Superseded"),
+            ("", "### A-001: Remove the superseded banner", "Ready"),
             ("In Progress", "### A-001: T — Merged", "In Progress"),
             ("", "### A-001: T — Done", "Complete"),
             ("", "### A-001: T — Merged 2026-12-01 via PR #9", "Merged"),

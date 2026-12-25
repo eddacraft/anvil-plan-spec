@@ -40,6 +40,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Optional `Superseded` work-item state (CIB-017)** — for work closed without
+  being delivered, with `Removed` as an alias and room for a reason, such as
+  `Superseded by ADR-12`. Such an item is never offered, cannot be started, does
+  not satisfy dependencies, and needs no Intent, Expected Outcome, or Validation.
+  A new lint warning, **W025**, flags each Ready or Draft item that depends on
+  one. Previously the state read as unknown and its dependants waited silently.
+
 - **`aps promote` and `proactive_promote` (PROMO, D-050)** — `aps promote`
   previews which Draft work items can become Ready and why the others cannot;
   `--apply` writes the changes. With `proactive_promote: true` in

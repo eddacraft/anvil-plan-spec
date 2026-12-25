@@ -715,6 +715,25 @@ full stop, means no dependencies in Rust and bash.
 
 ---
 
+### ISS-036: Release closeout leaves a module open over a superseded item
+
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Open                |
+| Severity   | Low                 |
+| Discovered | 2026-12-25          |
+| Module     | REL                 |
+
+**Context:** `aps release close` marks a module Complete when every item in it is
+Complete. It counts a `Superseded` item (CIB-017) as open work, as it did before
+that state existed.
+
+**Impact:** A module whose remaining items were all delivered stays In Progress
+after closeout, and someone must mark it Complete by hand. `aps release status`
+counts the item as open too. A fix has to land in Rust, bash, and PowerShell.
+
+---
+
 ### ISS-035: The promote test depends on downloads from GitHub
 
 | Field      | Value               |

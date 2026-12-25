@@ -131,6 +131,52 @@ build_id_index() {
   return 0
 }
 
+# IDs of work items closed without delivery, for W025, space-separated with a
+# space at each end. An ID also defined by an item in any other state is left out.
+APS_CLOSED_IDS=" "
+
+# Usage: build_closed_ids file1 [file2 ...]
+build_closed_ids() {
+  APS_CLOSED_IDS=" "
+  local plans=() f
+  for f in "$@"; do
+    [[ "$f" == *.aps.md ]] && plans+=("$f")
+  done
+  [[ ${#plans[@]} -gt 0 ]] || return 0
+
+  # Only items that contain one of the words need their status worked out.
+  local kind id line file header content open=" " closed=()
+  while IFS=$'\037' read -r kind id line file header; do
+    if [[ "$kind" == maybe ]]; then
+      content=$(orch_plain_content "$file" "$line")
+      if [[ "$(orch_item_status "$(orch_field_value "$content" "Status")" "$header")" == "Superseded" ]]; then
+        closed+=("$id")
+        continue
+      fi
+    fi
+    open+="$id "
+  done < <(awk '
+    function flush() {
+      if (id != "") printf "%s\037%s\037%s\037%s\037%s\n", (maybe ? "maybe" : "open"), id, line, file, header
+      id = ""
+    }
+    FNR == 1 { flush(); fence = 0 }
+    { sub(/\r$/, "") }
+    /^(```|~~~)/ { fence = !fence; next }
+    fence { next }
+    /^###? / { flush() }
+    match($0, /^### [A-Za-z]+-[0-9]+:/) {
+      id = substr($0, 5, RLENGTH - 5); line = FNR; file = FILENAME; header = $0; maybe = 0
+    }
+    tolower($0) ~ /superseded|removed/ { maybe = 1 }
+    END { flush() }
+  ' "${plans[@]}" 2>/dev/null)
+
+  for id in "${closed[@]}"; do
+    [[ "$open" == *" $id "* ]] || APS_CLOSED_IDS+="$id "
+  done
+}
+
 # Lexically normalise a path: collapse '.' and '..' segments without touching
 # the filesystem, preserving whether the path is relative or absolute. Used so
 # child-plan links (joined onto a parent dir, e.g. "plans/../packages/...")
@@ -515,6 +561,7 @@ EOF
     done < <(find_aps_files "$troot")
   fi
   build_id_index "${index_files[@]}"
+  build_closed_ids "${index_files[@]}"
   build_child_registry
   build_child_module_registry
   check_cross_tree_collisions
