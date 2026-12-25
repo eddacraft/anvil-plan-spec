@@ -346,6 +346,8 @@ The pattern is generic enough to extract.
 - **Identified From:** CIB-021 and its decision D-014, 2026-12-24
 - **Files:** `cli/src/release.rs`, `lib/release.sh`, `lib/Release.psm1`,
   `scaffold/plans/aps-rules.md`, `docs/release-planning.md`
+- **Design:** [Release intent](../designs/2026-12-25-release-intent.design.md), a
+  draft for the owner to review
 - **Approval Gate:** The owner approves a short design covering both fields
 - **Confidence:** medium
 - **Dependencies:** REL-005
@@ -369,7 +371,7 @@ The pattern is generic enough to extract.
 
 ### Wave 4: Release intent
 
-- REL-006: Hold merged work back from a release — needs a design first
+- REL-006: Hold merged work back from a release — waits for the design to be approved
 
 ## Notes
 
