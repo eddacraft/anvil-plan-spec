@@ -166,6 +166,16 @@ reset or block.
 - **Approval Gate:** What a person must approve before this item becomes Ready
 - **Promoted:** Written by `aps promote`; see below
 
+A standing intake module, which stays open and keeps collecting small findings,
+can add two triage fields to its items. Other modules do not need them:
+
+- **Priority:** How much it matters: `high | medium | low`
+- **Currency:** Whether to pick it up now: `current` (now), `next-cut` (the next
+  release), `backlog` (later), or `stale` (check that it still applies first)
+
+These are suggestions. `aps lint` does not check the values, and `aps next` does
+not order by them.
+
 ### Promotion to Ready
 
 `Ready` authorises execution, so a person decides when a `Draft` item gets

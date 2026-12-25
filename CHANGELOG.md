@@ -40,6 +40,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Triage fields for standing intake modules (CIB-022)** — the rules and the
+  conductor-module guide describe optional `Priority:` and `Currency:` work-item
+  fields with suggested values. Lint does not check them.
+
 - **Lint checks hand-written progress counts (CIB-020)** — a new lint warning,
   **W027**, flags a module whose stated `N/M` count disagrees with its work items,
   in all three CLIs. Modules with no stated count get no warning, and neither do
