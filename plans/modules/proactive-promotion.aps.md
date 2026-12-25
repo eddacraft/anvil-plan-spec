@@ -4,7 +4,7 @@
 | ----- | ------ | -------- | ------ |
 | PROMO | @aneki | high     | In Progress |
 
-**Last reviewed:** 2026-12-24
+**Last reviewed:** 2026-12-25
 
 ## Purpose
 
@@ -149,7 +149,7 @@ The contract is in the
 
 ### PROMO-005: Turn it on in this repository
 
-- **Status:** Draft
+- **Status:** In Progress
 - **Intent:** Prove the setting on a real backlog before recommending it.
 - **Expected Outcome:** Questions held in `Notes:` on this repo's Draft items
   are moved to `Open questions:` first. The setting is then enabled, eligible
@@ -160,7 +160,9 @@ The contract is in the
 - **Verification mapping:** plans/verification/PROMO.mapping.json
 - **Files:** `.aps/config.yml`,
   `plans/modules/continuous-improvement-backlog.aps.md`
-- **Approval Gate:** The owner approves the preview before the setting is enabled
+- **Approval Gate:** The owner approves the preview before the setting is
+  enabled. Met on 2026-12-25: the owner approved CIB-016 to CIB-020, CIB-022,
+  and CIB-023.
 - **Confidence:** high
 - **Dependencies:** PROMO-003, PROMO-004
 
