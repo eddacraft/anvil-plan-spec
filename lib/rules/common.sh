@@ -26,7 +26,7 @@ aps_find_config() {
 aps_config_get() {
   local file="$1" key="$2"
   [[ -f "$file" ]] || return 1
-  sed -n "s/^${key}:[[:space:]]*//p" "$file" | head -1 | tr -d "\"'" | sed 's/[[:space:]]*$//'
+  sed -n "/^${key}:/{s/^${key}:[[:space:]]*//p;q;}" "$file" | tr -d "\"'" | sed 's/[[:space:]]*$//'
 }
 
 # Resolve the effective plans directory:
@@ -84,7 +84,7 @@ has_section() {
 has_metadata_table() {
   local file="$1"
   # Look for a table with ID column in first few lines
-  head -20 "$file" | grep -qE '^\| *ID *\|'
+  grep -qE '^\| *ID *\|' <<<"$(head -20 "$file")"
 }
 
 # Get section content (lines between this section and next ## heading)
@@ -109,7 +109,7 @@ section_has_content() {
   content=$(get_section_content "$file" "$section")
 
   # Remove HTML comments, blank lines, and check if anything remains
-  echo "$content" | grep -vE '^[[:space:]]*$|^[[:space:]]*<!--.*-->$|^<!--' | grep -q .
+  [[ -n "$(grep -vE '^[[:space:]]*$|^[[:space:]]*<!--.*-->$|^<!--' <<<"$content")" ]]
 }
 
 # Extract all work item headers (### PREFIX-NNN: ...)
@@ -251,7 +251,7 @@ is_conductor() {
 get_line_number() {
   local file="$1"
   local pattern="$2"
-  grep -n "$pattern" "$file" 2>/dev/null | head -1 | cut -d: -f1
+  grep -n -m1 "$pattern" "$file" 2>/dev/null | cut -d: -f1
 }
 
 # True when a module link target leaves the directory holding the index

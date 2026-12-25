@@ -4,7 +4,7 @@
 | --- | --------- | ------ | -------- | ----------- |
 | CIB | Conductor | @aneki | medium   | In Progress |
 
-**Last reviewed:** 2026-12-24
+**Last reviewed:** 2026-12-25
 
 ## Purpose
 
@@ -716,7 +716,7 @@ is promoted back to the relevant module.
 
 ### CIB-021: Scope release-intent metadata on work items
 
-- **Status:** Draft
+- **Status:** Complete: 2026-12-25
 - **Intent:** Decide whether APS should let a work item say that merged work
   must not ship yet, and under what condition it may.
 - **Expected Outcome:** A recorded decision on optional `Release intent:`
@@ -773,7 +773,7 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 15/23 work items Complete
+- **Progress:** 16/23 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -791,7 +791,9 @@ is promoted back to the relevant module.
   module links confined to the plan root, ISS-002) completed on 2026-12-19.
   CIB-017 through CIB-023 were added as Draft on 2026-12-21 from a survey of
   anvil-001's deviations from canonical APS, and CIB-016 was widened to cover
-  `Released` / `Shipped` in the Status field.
+  `Released` / `Shipped` in the Status field. CIB-021 (release-intent
+  metadata) completed on 2026-12-25: D-014 records the decision and REL-006 the
+  build.
 
 ## Decisions
 

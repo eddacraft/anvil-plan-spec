@@ -183,7 +183,7 @@ fixture_norm=$(squeeze < "$PLANS/index.aps.md")
 for row in \
   "| core | 0/1 | AUTH-001 | Ready |" \
   "| api | 0/1 | — | Ready |"; do
-  printf '%s\n' "$fixture_norm" | grep -qF -- "$row" \
+  grep -qF -- "$row" <<<"$fixture_norm" \
     || { printf 'Fixture root Roll-up out of sync with aps rollup:\n%s\n' "$row" >&2; exit 1; }
 done
 

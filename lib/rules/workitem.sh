@@ -29,23 +29,23 @@ check_e005_required_fields() {
   # checks so closeout compaction does not reopen E005. Active states
   # (Proposed/Ready/In Progress/Blocked/Draft/Deferred) are still checked.
   local status
-  status=$(echo "$content" | grep -m1 -E '^\- \*\*Status:\*\*' | sed -E 's/^- \*\*Status:\*\*[[:space:]]*//')
-  if echo "$status" | grep -qiE '^(done|complete|merged|released|shipped)\b'; then
+  status=$(grep -m1 -E '^\- \*\*Status:\*\*' <<<"$content" | sed -E 's/^- \*\*Status:\*\*[[:space:]]*//')
+  if grep -qiE '^(done|complete|merged|released|shipped)\b' <<<"$status"; then
     return 0
   fi
 
   # Check for required fields
-  if ! echo "$content" | grep -qE '^\- \*\*Intent:\*\*'; then
+  if ! grep -qE '^\- \*\*Intent:\*\*' <<<"$content"; then
     add_result "$file" "error" "E005" "$item_header: Missing **Intent:** field" "$item_line"
     has_errors=true
   fi
 
-  if ! echo "$content" | grep -qE '^\- \*\*Expected Outcome:\*\*'; then
+  if ! grep -qE '^\- \*\*Expected Outcome:\*\*' <<<"$content"; then
     add_result "$file" "error" "E005" "$item_header: Missing **Expected Outcome:** field" "$item_line"
     has_errors=true
   fi
 
-  if ! echo "$content" | grep -qE '^\- \*\*Validation:\*\*'; then
+  if ! grep -qE '^\- \*\*Validation:\*\*' <<<"$content"; then
     add_result "$file" "error" "E005" "$item_header: Missing **Validation:** field" "$item_line"
     has_errors=true
   fi
@@ -65,7 +65,7 @@ check_w001_id_format() {
   item_id=$(echo "$item_header" | sed 's/^### \([A-Za-z0-9-]*\):.*/\1/')
 
   # Check if it matches the expected pattern [A-Z]+-[0-9]{3}
-  if ! echo "$item_id" | grep -qE '^[A-Z]+-[0-9]{3}$'; then
+  if ! grep -qE '^[A-Z]+-[0-9]{3}$' <<<"$item_id"; then
     add_result "$file" "warning" "W001" "Work item ID '$item_id' should match pattern PREFIX-NNN (e.g., AUTH-001)" "$item_line"
   fi
 }
@@ -102,8 +102,8 @@ check_w003_dependencies() {
         # standalone child must still lint clean (MONO-002 / D-003).
         local cname="${tok%%:*}" cid="${tok#*:}"
         if [[ -n "${APS_CHILD_IDS[$cname]:-}" ]]; then
-          if ! echo "${APS_CHILD_IDS[$cname]}" | grep -qw "$cid"; then
-            line_num=$(grep -n "Dependencies:.*$tok" "$file" | head -1 | cut -d: -f1)
+          if ! grep -qw "$cid" <<<"${APS_CHILD_IDS[$cname]}"; then
+            line_num=$(grep -n -m1 "Dependencies:.*$tok" "$file" | cut -d: -f1)
             add_result "$file" "warning" "W003" \
               "Cross-tree dependency '$tok' not found in child '$cname'" "$line_num"
           fi
@@ -111,9 +111,9 @@ check_w003_dependencies() {
       else
         # Bare ID: resolve in-file first, then against the plan-tree index
         # (cross-module dependencies and decision references are legitimate)
-        if ! echo "$all_ids" | grep -qw "$tok" \
-          && ! echo "${APS_TREE_IDS:-}" | grep -qw "$tok"; then
-          line_num=$(grep -n "Dependencies:.*$tok" "$file" | head -1 | cut -d: -f1)
+        if ! grep -qw "$tok" <<<"$all_ids" \
+          && ! grep -qw "$tok" <<<"${APS_TREE_IDS:-}"; then
+          line_num=$(grep -n -m1 "Dependencies:.*$tok" "$file" | cut -d: -f1)
           add_result "$file" "warning" "W003" "Dependency '$tok' not found in plan" "$line_num"
         fi
       fi
@@ -135,7 +135,7 @@ check_w018_terminal_validation() {
   local module_status="$4"
 
   # Skip when the whole module is terminal (archive compaction is sanctioned)
-  if echo "$module_status" | grep -qiE '^(done|complete|merged|released|shipped|archived)'; then
+  if grep -qiE '^(done|complete|merged|released|shipped|archived)' <<<"$module_status"; then
     return 0
   fi
 
@@ -157,15 +157,15 @@ check_w018_terminal_validation() {
   # (otherwise a stale header would contradict E005's field-based check)
   local terminal=false
   local status
-  status=$(echo "$content" | grep -m1 -E '^\- \*\*Status:\*\*' | sed -E 's/^- \*\*Status:\*\*[[:space:]]*//')
+  status=$(grep -m1 -E '^\- \*\*Status:\*\*' <<<"$content" | sed -E 's/^- \*\*Status:\*\*[[:space:]]*//')
   if [[ -n "$status" ]]; then
-    echo "$status" | grep -qiE '^(done|complete|merged|released|shipped)\b' && terminal=true
-  elif echo "$item_header" | grep -qiE '(—|--) *(done|complete|merged|released|shipped)\b'; then
+    grep -qiE '^(done|complete|merged|released|shipped)\b' <<<"$status" && terminal=true
+  elif grep -qiE '(—|--) *(done|complete|merged|released|shipped)\b' <<<"$item_header"; then
     terminal=true
   fi
   [[ "$terminal" == true ]] || return 0
 
-  if ! echo "$content" | grep -qE '^\- \*\*Validation'; then
+  if ! grep -qE '^\- \*\*Validation' <<<"$content"; then
     add_result "$file" "warning" "W018" "$item_header: Complete item has no Validation — completion cannot be audited" "$item_line"
   fi
 }

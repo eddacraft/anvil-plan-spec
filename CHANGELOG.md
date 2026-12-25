@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Bash lint no longer reports a present field as missing (ISS-033)** — a
+  timing bug in the bash CLI could occasionally cause a false finding such as
+  E005, or make `aps promote` hold an eligible item. Rust and PowerShell were
+  not affected.
+
 - **`Dependencies: none` no longer blocks an item (ISS-025)** — any letter case
   now means no dependencies. Previously only `None` did, and `aps next` never
   offered the item.

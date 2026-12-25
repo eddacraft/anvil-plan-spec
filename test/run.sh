@@ -20,8 +20,27 @@ NC='\033[0m'
 pass() { echo -e "${GREEN}PASS${NC} $1"; }
 fail() { echo -e "${RED}FAIL${NC} $1"; exit 1; }
 
+# Run a test script quietly, showing the end of its output only when it fails.
+run_script() {
+  local out
+  if out=$(bash "$SCRIPT_DIR/$1" 2>&1); then
+    pass
+  else
+    fail "$2
+$(tail -n 40 <<<"$out")"
+  fi
+}
+
 echo "Running APS CLI tests..."
 echo ""
+
+# ISS-033: grep -q and grep -m stop reading early. Under pipefail the writer's
+# SIGPIPE then turns a match into a failure, now and then. Use a here-string.
+echo -n "Test: no pipe into an early-exiting grep (ISS-033)... "
+racy=$(grep -nE '\| *grep +-[A-Za-z]*[qm]' "$PROJECT_ROOT"/bin/aps "$PROJECT_ROOT"/lib/*.sh \
+  "$PROJECT_ROOT"/lib/rules/*.sh "$SCRIPT_DIR"/*.sh | grep -vE ':[0-9]+:([[:space:]]*#|racy=)' || true)
+[[ -z "$racy" ]] && pass || fail "use a here-string instead:
+$racy"
 
 # Test 1: Help command works
 echo -n "Test: --help returns 0... "
@@ -46,27 +65,27 @@ fi
 # Test 5: E001 - Missing purpose detected
 echo -n "Test: E001 missing purpose detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/missing-purpose.aps.md" 2>&1) || true
-echo "$output" | grep -q "E001" && pass || fail "E001 not detected"
+grep -q "E001" <<<"$output" && pass || fail "E001 not detected"
 
 # Test 6: E002 - Missing work items detected
 echo -n "Test: E002 missing work items detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/missing-work-items.aps.md" 2>&1) || true
-echo "$output" | grep -q "E002" && pass || fail "E002 not detected"
+grep -q "E002" <<<"$output" && pass || fail "E002 not detected"
 
 # Test 7: E003 - Missing metadata detected
 echo -n "Test: E003 missing metadata detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/missing-metadata.aps.md" 2>&1) || true
-echo "$output" | grep -q "E003" && pass || fail "E003 not detected"
+grep -q "E003" <<<"$output" && pass || fail "E003 not detected"
 
 # Test 8: E005 - Missing required fields detected
 echo -n "Test: E005 missing required fields detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/missing-required-fields.aps.md" 2>&1) || true
-echo "$output" | grep -q "E005" && pass || fail "E005 not detected"
+grep -q "E005" <<<"$output" && pass || fail "E005 not detected"
 
 # Test 9: W001 - Bad task ID format detected
 echo -n "Test: W001 bad task ID detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/bad-task-id.aps.md" 2>&1) || true
-echo "$output" | grep -q "W001" && pass || fail "W001 not detected"
+grep -q "W001" <<<"$output" && pass || fail "W001 not detected"
 
 # Test 10: Valid issues.md passes lint
 echo -n "Test: valid issues.md passes... "
@@ -75,22 +94,22 @@ $APS lint "$SCRIPT_DIR/fixtures/valid/issues.md" > /dev/null 2>&1 && pass || fai
 # Test 11: E010 - Missing Issues section detected
 echo -n "Test: E010 missing Issues section detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/issues-missing-section/issues.md" 2>&1) || true
-echo "$output" | grep -q "E010" && pass || fail "E010 not detected"
+grep -q "E010" <<<"$output" && pass || fail "E010 not detected"
 
 # Test 12: W010 - Missing issue fields detected
 echo -n "Test: W010 missing issue fields detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/issues-bad-fields/issues.md" 2>&1) || true
-echo "$output" | grep -q "W010" && pass || fail "W010 not detected"
+grep -q "W010" <<<"$output" && pass || fail "W010 not detected"
 
 # Test 13: W011 - Missing question fields detected
 echo -n "Test: W011 missing question fields detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/issues-bad-fields/issues.md" 2>&1) || true
-echo "$output" | grep -q "W011" && pass || fail "W011 not detected"
+grep -q "W011" <<<"$output" && pass || fail "W011 not detected"
 
 # Test 14: JSON output works
 echo -n "Test: JSON output valid... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/valid/" --json 2>&1)
-echo "$output" | grep -q '"summary"' && pass || fail "JSON output invalid"
+grep -q '"summary"' <<<"$output" && pass || fail "JSON output invalid"
 
 # Test 15: Dogfood - lint our own plans/
 echo -n "Test: plans/ directory passes lint... "
@@ -98,16 +117,16 @@ $APS lint "$PROJECT_ROOT/plans/" > /dev/null 2>&1 && pass || fail "our own plans
 
 # Test 16: Orchestration suite (next, start, complete)
 echo -n "Test: orchestrate (next/start/complete)... "
-bash "$SCRIPT_DIR/orchestrate.sh" > /dev/null 2>&1 && pass || fail "orchestrate tests failed"
+run_script orchestrate.sh "orchestrate tests failed"
 
 # Test 16a: Promotion and the proactive_promote setting (PROMO)
 echo -n "Test: promote (eligibility output, setting, failures)... "
-bash "$SCRIPT_DIR/promote.sh" > /dev/null 2>&1 && pass || fail "promote tests failed"
+run_script promote.sh "promote tests failed"
 
 # Test 16b: Nested-plan orchestration (MONO-003) — federated traversal,
 # child scoping, and cross-tree reference resolution.
 echo -n "Test: orchestrate nested (federated next/start/graph/audit)... "
-bash "$SCRIPT_DIR/orchestrate-nested.sh" > /dev/null 2>&1 && pass || fail "nested orchestration tests failed"
+run_script orchestrate-nested.sh "nested orchestration tests failed"
 
 # Test 17: Minimal init by default; --local-cli opts into vendored runtime (INSTALL-011)
 echo -n "Test: init is minimal by default... "
@@ -178,7 +197,7 @@ APS_LOCAL="$PROJECT_ROOT" $APS init "$AGENT_DIR" --profile agent --scope small -
 [[ -f "$AGENT_DIR/.opencode/agents/aps-conductor.md" ]] || fail "opencode conductor missing"
 [[ -f "$AGENT_DIR/.agents/skills/aps-planning/SKILL.md" ]] || fail "grok/codex shared skill missing"
 [[ ! -e "$AGENT_DIR/.claude/commands" ]] || fail "agent init created deprecated .claude/commands/"
-if find "$AGENT_DIR/.codex" -name 'codex-config-snippet.toml' -print -quit | grep -q .; then
+if [[ -n "$(find "$AGENT_DIR/.codex" -name 'codex-config-snippet.toml')" ]]; then
   fail "obsolete Codex config snippet installed"
 fi
 for codex_agent in "$AGENT_DIR"/.codex/agents/*.toml; do
@@ -201,17 +220,17 @@ pass
 # Test 18c: ISS-001 — fenced example items are inert in lint and orchestration
 echo -n "Test: fenced example items are inert (ISS-001)... "
 lint_out=$($APS lint "$SCRIPT_DIR/fixtures/valid/fenced-examples.aps.md" 2>&1) || fail "lint errored on fenced fixture"
-if echo "$lint_out" | grep -qE "E005|W003|FAKE-999|TILDE-777"; then
+if grep -qE "E005|W003|FAKE-999|TILDE-777" <<<"$lint_out"; then
   fail "fenced example leaked into lint findings"
 fi
 FENCE_DIR=$(mktemp -d)
 mkdir -p "$FENCE_DIR/modules"
 cp "$SCRIPT_DIR/fixtures/valid/fenced-examples.aps.md" "$FENCE_DIR/modules/"
 graph_out=$($APS graph --plans "$FENCE_DIR" 2>&1) || fail "graph errored on fenced fixture"
-if echo "$graph_out" | grep -qE "FAKE-999|TILDE-777"; then
+if grep -qE "FAKE-999|TILDE-777" <<<"$graph_out"; then
   fail "fenced example leaked into graph"
 fi
-echo "$graph_out" | grep -q "FENCE-001" || fail "real item missing from graph"
+grep -q "FENCE-001" <<<"$graph_out" || fail "real item missing from graph"
 rm -rf "$FENCE_DIR"
 pass
 
@@ -224,7 +243,7 @@ exp2=$($APS export --plans "$SCRIPT_DIR/fixtures/valid" 2>&1) || fail "second ex
 if command -v python3 >/dev/null 2>&1; then
   printf '%s' "$exp1" | python3 -m json.tool > /dev/null || fail "export is not valid JSON"
 fi
-if echo "$exp1" | grep -q "FAKE-999"; then
+if grep -q "FAKE-999" <<<"$exp1"; then
   fail "fenced example leaked into export"
 fi
 pass
@@ -252,29 +271,29 @@ fi
 # Test 22: W019 - Broken module link in index detected
 echo -n "Test: W019 broken index link detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/index-broken-link/index.aps.md" 2>&1) || true
-echo "$output" | grep -q "W019" && echo "$output" | grep -q "ghost.aps.md" || fail "W019 not detected"
-echo "$output" | grep -q "example.com" && fail "W019 flagged external link" || pass
+grep -q "W019" <<<"$output" && grep -q "ghost.aps.md" <<<"$output" || fail "W019 not detected"
+grep -q "example.com" <<<"$output" && fail "W019 flagged external link" || pass
 # Scaffold seed index must stay lint-clean (placeholder link is a warning, not error)
 $APS lint "$PROJECT_ROOT/scaffold/plans" > /dev/null 2>&1 || fail "scaffold plans no longer lint clean"
 
 # Test 23: W017 - Stale Last reviewed detected
 echo -n "Test: W017 stale module detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/stale-module.aps.md" 2>&1) || true
-echo "$output" | grep -q "W017" && pass || fail "W017 not detected"
+grep -q "W017" <<<"$output" && pass || fail "W017 not detected"
 
 # Test 24: W018 - Unaudited completion detected
 echo -n "Test: W018 unaudited completion detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/invalid/unaudited-complete.aps.md" 2>&1) || true
-echo "$output" | grep -q "UNA-001.*W018\|W018.*UNA-001" || fail "W018 not detected for UNA-001"
-echo "$output" | grep -q "W018.*UNA-002\|UNA-002.*W018" && fail "W018 false positive on UNA-002"
+grep -q "UNA-001.*W018\|W018.*UNA-001" <<<"$output" || fail "W018 not detected for UNA-001"
+grep -q "W018.*UNA-002\|UNA-002.*W018" <<<"$output" && fail "W018 false positive on UNA-002"
 # Future Last reviewed date (2099-01-01) must never read as stale
-echo "$output" | grep -q "W017" && fail "W017 fired on future review date" || pass
+grep -q "W017" <<<"$output" && fail "W017 fired on future review date" || pass
 
 # Test 25: W003 resolves dependencies across the plan tree
 echo -n "Test: W003 cross-file dependency resolution... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/crossdep/" 2>&1) || true
-echo "$output" | grep -q "W003.*GHOST-999\|GHOST-999.*W003" || fail "W003 missing for unknown ID"
-echo "$output" | grep -qE "W003.*'(A-001|D-001)'" && fail "W003 false positive on cross-file ID" || pass
+grep -q "W003.*GHOST-999\|GHOST-999.*W003" <<<"$output" || fail "W003 missing for unknown ID"
+grep -qE "W003.*'(A-001|D-001)'" <<<"$output" && fail "W003 false positive on cross-file ID" || pass
 
 # Test 26: aps audit detects all four finding classes and exits non-zero
 echo -n "Test: audit detects all finding classes... "
@@ -282,13 +301,13 @@ if output=$(cd "$PROJECT_ROOT" && $APS audit --plans test/fixtures/audit/plans 2
   fail "expected exit 1 for broken audit fixture"
 fi
 for code in A001 A002 A003 A004; do
-  echo "$output" | grep -q "$code" || fail "$code not reported"
+  grep -q "$code" <<<"$output" || fail "$code not reported"
 done
-echo "$output" | grep -q "DEMO-001.*PASS" || fail "PASS verification missing"
-echo "$output" | grep -q "DEMO-003.*PARTIAL" || fail "PARTIAL verification missing"
-echo "$output" | grep -q "DEMO-006.*PARTIAL.*command not found" || fail "unresolvable command not PARTIAL"
-echo "$output" | grep -q "DEMO-007.*PARTIAL.*no Validation field" || fail "missing Validation not PARTIAL"
-echo "$output" | grep -qE "A00[0-9].*DEMO-00[167]" && fail "false finding on DEMO-001/006/007"
+grep -q "DEMO-001.*PASS" <<<"$output" || fail "PASS verification missing"
+grep -q "DEMO-003.*PARTIAL" <<<"$output" || fail "PARTIAL verification missing"
+grep -q "DEMO-006.*PARTIAL.*command not found" <<<"$output" || fail "unresolvable command not PARTIAL"
+grep -q "DEMO-007.*PARTIAL.*no Validation field" <<<"$output" || fail "missing Validation not PARTIAL"
+grep -qE "A00[0-9].*DEMO-00[167]" <<<"$output" && fail "false finding on DEMO-001/006/007"
 # Exactly one A004: titled link and vscode:// scheme must not be flagged
 [[ $(echo "$output" | grep -c "A004") -eq 1 ]] || fail "expected exactly one A004"
 pass
@@ -297,7 +316,7 @@ pass
 # (stderr carries the execution notice and must stay out of the JSON stream)
 echo -n "Test: audit JSON output valid... "
 output=$(cd "$PROJECT_ROOT" && $APS audit --plans test/fixtures/audit/plans --json 2>/dev/null) || true
-echo "$output" | grep -q '"findings"' || fail "findings key missing"
+grep -q '"findings"' <<<"$output" || fail "findings key missing"
 if command -v python3 > /dev/null 2>&1; then
   echo "$output" | python3 -m json.tool > /dev/null 2>&1 || fail "invalid JSON"
 fi
@@ -306,15 +325,15 @@ pass
 # Test 28: aps audit --no-run skips validation execution
 echo -n "Test: audit --no-run skips execution... "
 output=$(cd "$PROJECT_ROOT" && $APS audit --plans test/fixtures/audit/plans --no-run 2>&1) || true
-echo "$output" | grep -q "DEMO-002.*FAIL" && fail "--no-run still executed validation"
-echo "$output" | grep -q "A001" && fail "A001 finding produced under --no-run"
-echo "$output" | grep -q "DEMO-002.*PARTIAL" && pass || fail "PARTIAL not reported under --no-run"
+grep -q "DEMO-002.*FAIL" <<<"$output" && fail "--no-run still executed validation"
+grep -q "A001" <<<"$output" && fail "A001 finding produced under --no-run"
+grep -q "DEMO-002.*PARTIAL" <<<"$output" && pass || fail "PARTIAL not reported under --no-run"
 
 # Test 29: module-scoped audit suppresses index link checks
 echo -n "Test: audit module scope suppresses A004... "
 output=$(cd "$PROJECT_ROOT" && $APS audit demo --plans test/fixtures/audit/plans --no-run 2>&1) || true
-echo "$output" | grep -q "A004" && fail "A004 reported in module-scoped audit"
-echo "$output" | grep -q "A003.*DEMO-005\|DEMO-005.*A003" && pass || fail "scoped audit missed A003"
+grep -q "A004" <<<"$output" && fail "A004 reported in module-scoped audit"
+grep -q "A003.*DEMO-005\|DEMO-005.*A003" <<<"$output" && pass || fail "scoped audit missed A003"
 
 # Test 30: Installer advertises all five modes (INSTALL-010)
 echo -n "Test: installer advertises modes... "
@@ -349,7 +368,7 @@ fi
 ONBOARD_ROOT=$(mktemp -d)
 : > "$ONBOARD_ROOT/not-a-directory"
 onboard_error=$(cd "$ONBOARD_ROOT" && bash "$INSTALL" --onboard not-a-directory </dev/null 2>&1 || true)
-echo "$onboard_error" | grep -q 'TARGET exists and is not a directory' \
+grep -q 'TARGET exists and is not a directory' <<<"$onboard_error" \
   || fail "onboarding file TARGET should fail clearly before network access"
 rm -rf "$ONBOARD_ROOT"
 # No mode + no terminal MUST exit non-zero (not silently scaffold). setsid
@@ -369,11 +388,11 @@ echo -n "Test: installer mode dispatch... "
 # Run from a temp dir so no project-local ./bin/aps is discovered; the setup
 # gate must report no setup-capable CLI when none is on PATH or in TARGET.
 out=$(cd "$(mktemp -d)" && PATH=/usr/bin:/bin bash "$INSTALL" --setup foo </dev/null 2>&1 || true)
-echo "$out" | grep -qi "Add integration: foo" || fail "--setup did not reach setup path"
-echo "$out" | grep -qi "setup is not available" || fail "--setup should gate on a setup-capable CLI"
+grep -qi "Add integration: foo" <<<"$out" || fail "--setup did not reach setup path"
+grep -qi "setup is not available" <<<"$out" || fail "--setup should gate on a setup-capable CLI"
 # --upgrade against a dir with no plans/ fails fast before any network use
 out=$(cd "$(mktemp -d)" && bash "$INSTALL" --upgrade </dev/null 2>&1 || true)
-echo "$out" | grep -qi "nothing to upgrade" || fail "--upgrade did not reach upgrade path"
+grep -qi "nothing to upgrade" <<<"$out" || fail "--upgrade did not reach upgrade path"
 pass
 
 # Test 32a: Native installer onboarding hands off to aps init (CIB-002)
@@ -465,7 +484,7 @@ echo -n "Test: aps setup shortcuts... "
 SETUP_DIR=$(mktemp -d)
 APS_LOCAL="$PROJECT_ROOT" $APS init "$SETUP_DIR" --non-interactive >/dev/null 2>&1 || fail "init for setup failed"
 # setup help advertises components
-$APS setup --help 2>&1 | grep -qi "aps setup" || fail "setup help missing"
+grep -qi "aps setup" <<<"$($APS setup --help 2>&1)" || fail "setup help missing"
 # Bare 'aps setup' with no terminal must not silently write — it errors out
 if APS_LOCAL="$PROJECT_ROOT" $APS setup "$SETUP_DIR" </dev/null >/dev/null 2>&1; then
   fail "bare 'aps setup' should fail without a terminal"
@@ -528,7 +547,7 @@ rm -rf "$UP"
 NOPLANS=$(mktemp -d)
 $APS upgrade "$NOPLANS" > /dev/null 2>&1 && fail "upgrade should fail with no plans/"
 noplans_out=$($APS upgrade "$NOPLANS" 2>&1 || true)
-echo "$noplans_out" | grep -qi "nothing to upgrade" || fail "missing nothing-to-upgrade message"
+grep -qi "nothing to upgrade" <<<"$noplans_out" || fail "missing nothing-to-upgrade message"
 rm -rf "$NOPLANS"
 # Ambiguous lib/ (mixed files) is reported, never removed
 AMB=$(mktemp -d); mkdir -p "$AMB/plans" "$AMB/lib"
@@ -551,7 +570,7 @@ if bash "$UPSH" "$SAFE" --apply </dev/null > /dev/null 2>&1; then
 fi
 [[ -f "$SAFE/bin/aps" ]] || fail "scaffold/upgrade removed files without --yes"
 # Dry run reports the candidate and exits clean
-bash "$UPSH" "$SAFE" </dev/null 2>&1 | grep -qi "dry run" || fail "scaffold/upgrade dry-run missing"
+grep -qi "dry run" <<<"$(bash "$UPSH" "$SAFE" </dev/null 2>&1)" || fail "scaffold/upgrade dry-run missing"
 [[ -f "$SAFE/bin/aps" ]] || fail "scaffold/upgrade dry-run removed files"
 rm -rf "$SAFE"
 pass
@@ -586,7 +605,7 @@ printf 'cli_version: %s\nplans_dir: docs/plans/\n' "${APS_CLI_VERSION:-0.3.0}" >
 # Mismatched cli_version: warns but succeeds without --strict, fails with it
 printf 'cli_version: 9.9.9\nplans_dir: docs/plans/\n' > "$DISC/.aps/config.yml"
 disc_warn=$( cd "$DISC" && "$APS" lint 2>&1 || true )
-echo "$disc_warn" | grep -qi "pins cli_version 9.9.9" || fail "no cli_version mismatch warning"
+grep -qi "pins cli_version 9.9.9" <<<"$disc_warn" || fail "no cli_version mismatch warning"
 ( cd "$DISC" && "$APS" lint >/dev/null 2>&1 ) || fail "non-strict mismatch should still pass"
 if ( cd "$DISC" && "$APS" lint --strict >/dev/null 2>&1 ); then
   fail "--strict should fail on cli_version mismatch"
@@ -678,7 +697,7 @@ pass
 
 # Test 39b: aps update --global never overwrites a native binary with the bash CLI (CLI-003)
 echo -n "Test: update --global preserves a native binary... "
-$APS update --help 2>&1 | grep -q -- '--global' || fail "bash aps update --help missing --global"
+grep -q -- '--global' <<<"$($APS update --help 2>&1)" || fail "bash aps update --help missing --global"
 GHOME=$(mktemp -d)
 mkdir -p "$GHOME/bin"
 # Not a shebang — stand in for a native ELF/Mach-O binary.
@@ -734,9 +753,9 @@ if [[ -x "$DOCTOR_BIN" ]]; then
   printf 'cli_version: 0.0.1\n' > "$DOC/.aps/config.yml"
   printf 'PATH_add bin\n' > "$DOC/.envrc"
   out=$( cd "$DOC" && "$DOCTOR_BIN" doctor 2>&1 || true )
-  echo "$out" | grep -qi 'vendored CLI' || fail "doctor did not flag vendored CLI"
-  echo "$out" | grep -qi 'direnv' || fail "doctor did not flag stale direnv"
-  echo "$out" | grep -qi 'cli_version' || fail "doctor did not report cli_version"
+  grep -qi 'vendored CLI' <<<"$out" || fail "doctor did not flag vendored CLI"
+  grep -qi 'direnv' <<<"$out" || fail "doctor did not flag stale direnv"
+  grep -qi 'cli_version' <<<"$out" || fail "doctor did not report cli_version"
   rm -rf "$DOC"
   pass
 else
@@ -746,10 +765,10 @@ fi
 # Test 42: MONO-002 — federated parent root follows ## Child Plans links
 echo -n "Test: nested-plans traversal lints children from parent root... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/monorepo/plans" 2>&1) || true
-echo "$output" | grep -q "5 files checked" || fail "parent root did not traverse into child plans"
-echo "$output" | grep -q "core/plans/index.aps.md" || fail "core child not linted from parent root"
-echo "$output" | grep -q "api/plans/modules/handlers.aps.md" || fail "api child module not linted from parent root"
-echo "$output" | grep -q "W003" && fail "cross-tree dep core:AUTH-001 should resolve in federated lint" || pass
+grep -q "5 files checked" <<<"$output" || fail "parent root did not traverse into child plans"
+grep -q "core/plans/index.aps.md" <<<"$output" || fail "core child not linted from parent root"
+grep -q "api/plans/modules/handlers.aps.md" <<<"$output" || fail "api child module not linted from parent root"
+grep -q "W003" <<<"$output" && fail "cross-tree dep core:AUTH-001 should resolve in federated lint" || pass
 
 # Test 43: MONO-002 — bad cross-tree ref warns when the named child is in scope
 echo -n "Test: nested-plans bad cross-tree ref flagged in federated lint... "
@@ -758,14 +777,14 @@ cp -r "$SCRIPT_DIR/fixtures/monorepo/." "$BADREF/"
 HFILE="$BADREF/packages/api/plans/modules/handlers.aps.md"
 awk '{ gsub(/core:AUTH-001/, "core:AUTH-999"); print }' "$HFILE" > "$HFILE.tmp" && mv "$HFILE.tmp" "$HFILE"
 output=$($APS lint "$BADREF/plans" 2>&1) || true
-echo "$output" | grep -q "W003" && echo "$output" | grep -q "core:AUTH-999" || { rm -rf "$BADREF"; fail "bad cross-tree ref not flagged"; }
+grep -q "W003" <<<"$output" && grep -q "core:AUTH-999" <<<"$output" || { rm -rf "$BADREF"; fail "bad cross-tree ref not flagged"; }
 rm -rf "$BADREF"
 pass
 
 # Test 44: MONO-002 — isolated child with a cross-tree ref still lints clean
 echo -n "Test: nested-plans isolated child lints clean... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/monorepo/packages/api/plans" 2>&1) || true
-echo "$output" | grep -q "W003" && fail "isolated child should not flag external cross-tree ref" || pass
+grep -q "W003" <<<"$output" && fail "isolated child should not flag external cross-tree ref" || pass
 
 # Test 45: MONO-002 — W020 work-item ID collision across child trees
 echo -n "Test: nested-plans cross-tree ID collision detected (W020)... "
@@ -774,11 +793,11 @@ cp -r "$SCRIPT_DIR/fixtures/monorepo/." "$COL/"
 CF="$COL/packages/api/plans/modules/handlers.aps.md"
 awk '{ gsub(/HND-001/, "AUTH-001"); print }' "$CF" > "$CF.tmp" && mv "$CF.tmp" "$CF"
 output=$($APS lint "$COL/plans" 2>&1) || true
-echo "$output" | grep -q "W020" && echo "$output" | grep -q "AUTH-001" || { rm -rf "$COL"; fail "W020 collision not detected"; }
+grep -q "W020" <<<"$output" && grep -q "AUTH-001" <<<"$output" || { rm -rf "$COL"; fail "W020 collision not detected"; }
 rm -rf "$COL"
 # the clean fixture must NOT trip W020
 output=$($APS lint "$SCRIPT_DIR/fixtures/monorepo/plans" 2>&1) || true
-echo "$output" | grep -q "W020" && fail "W020 false positive on clean fixture" || pass
+grep -q "W020" <<<"$output" && fail "W020 false positive on clean fixture" || pass
 
 # Test 46: MONO-002 — PowerShell parity for nested-plans traversal/W003/W020
 # The bash linter is canonical; lib/*.psm1 mirrors it. CI carries no pwsh, so
@@ -820,13 +839,13 @@ pass
 # Test 48: COND-007 — conductor lint rules W002/W006 (bash, canonical behaviour)
 echo -n "Test: conductor typo (W002) and mislisted index entry (W006) detected... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/conductor/plans" 2>&1) || true
-echo "$output" | grep -q "W002" && echo "$output" | grep -q "AUTH-999" \
+grep -q "W002" <<<"$output" && grep -q "AUTH-999" <<<"$output" \
   || fail "W002 conductor cross-ref typo not detected"
-echo "$output" | grep -q "W006" && echo "$output" | grep -q "auth.aps.md" \
+grep -q "W006" <<<"$output" && grep -q "auth.aps.md" <<<"$output" \
   || fail "W006 mislisted conductor index entry not detected"
 # the clean conductor fixture must NOT trip W002 or W006
 output=$($APS lint "$SCRIPT_DIR/fixtures/conductor-clean/plans" 2>&1) || true
-echo "$output" | grep -qE "W002|W006" && fail "W002/W006 false positive on clean conductor fixture" || pass
+grep -qE "W002|W006" <<<"$output" && fail "W002/W006 false positive on clean conductor fixture" || pass
 
 # Test 49: COND-007 — PowerShell parity for conductor rules W002/W006.
 # The bash linter is canonical; lib/*.psm1 mirrors it. CI carries no pwsh, so
@@ -908,10 +927,10 @@ grep -q 'Invoke-ApsReleaseLint' "$PROJECT_ROOT/lib/Lint.psm1" || fail "Lint.psm1
 grep -q 'release-invalid/plans' "$PROJECT_ROOT/test/cli-parity.sh" || fail "cli-parity.sh missing release fixtures"
 output=$($APS lint "$SCRIPT_DIR/fixtures/release-invalid/plans" 2>&1) || true
 for code in R001 R002 R003 R004; do
-  echo "$output" | grep -q "$code" || fail "$code not raised on the malformed release fixture"
+  grep -q "$code" <<<"$output" || fail "$code not raised on the malformed release fixture"
 done
 output=$($APS lint "$SCRIPT_DIR/fixtures/release/plans" 2>&1) || true
-echo "$output" | grep -q "no issues" || fail "clean release fixture did not lint cleanly (got: $output)"
+grep -q "no issues" <<<"$output" || fail "clean release fixture did not lint cleanly (got: $output)"
 pass
 
 # Test 53c: a new lib/rules/*.sh sourced by bin/aps must also ship in every
@@ -936,14 +955,14 @@ pass
 # carries the pkgtags fixtures.
 echo -n "Test: unresolvable Packages: tag detected (W022)... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/pkgtags/plans" 2>&1) || true
-echo "$output" | grep -q "W022" && echo "$output" | grep -q "storefront" \
+grep -q "W022" <<<"$output" && grep -q "storefront" <<<"$output" \
   || fail "W022 not raised for typo'd Packages entry"
-echo "$output" | grep -q "packages/wrong" || fail "W022 missed path-as-given typo"
+grep -q "packages/wrong" <<<"$output" || fail "W022 missed path-as-given typo"
 output=$($APS lint "$SCRIPT_DIR/fixtures/pkgtags-clean/plans" 2>&1) || true
-echo "$output" | grep -q "no issues" || fail "clean pkgtags fixture did not lint cleanly (got: $output)"
+grep -q "no issues" <<<"$output" || fail "clean pkgtags fixture did not lint cleanly (got: $output)"
 output=$($APS lint "$SCRIPT_DIR/fixtures/pkgtags-nomarker/plans" 2>&1) || true
-echo "$output" | grep -q "W022" && fail "W022 fired without monorepo markers" 
-echo "$output" | grep -q "no issues" || fail "nomarker fixture did not lint cleanly (got: $output)"
+grep -q "W022" <<<"$output" && fail "W022 fired without monorepo markers" 
+grep -q "no issues" <<<"$output" || fail "nomarker fixture did not lint cleanly (got: $output)"
 pass
 
 # Test 55: PKG-001 — aps next --package / --by-package (bash, canonical).
@@ -951,24 +970,24 @@ pass
 # byte parity was verified by diffing both CLIs across all modes.
 echo -n "Test: next --package filters and --by-package groups... "
 output=$($APS next --plans "$SCRIPT_DIR/fixtures/pkgnext/plans" --package api 2>&1) || fail "next --package api failed"
-echo "$output" | grep -q "HND-001" || fail "--package api did not resolve HND-001 (item-level apps/api tag)"
+grep -q "HND-001" <<<"$output" || fail "--package api did not resolve HND-001 (item-level apps/api tag)"
 output=$($APS next --plans "$SCRIPT_DIR/fixtures/pkgnext/plans" --package core 2>&1) || fail "next --package core failed"
-echo "$output" | grep -q "AUTH-001" || fail "--package core did not resolve AUTH-001 (inherited module tag)"
+grep -q "AUTH-001" <<<"$output" || fail "--package core did not resolve AUTH-001 (inherited module tag)"
 if $APS next --plans "$SCRIPT_DIR/fixtures/pkgnext/plans" --package ghost >/dev/null 2>&1; then
   fail "--package ghost should exit non-zero"
 fi
 output=$($APS next --plans "$SCRIPT_DIR/fixtures/pkgnext/plans" --by-package 2>&1) || fail "next --by-package failed"
-echo "$output" | grep -q "^core:$" || fail "--by-package missing core group"
-echo "$output" | grep -q "^(untagged):$" || fail "--by-package missing (untagged) bucket"
-echo "$output" | tail -1 | grep -q "MISC-001" || fail "(untagged) bucket must come last"
+grep -q "^core:$" <<<"$output" || fail "--by-package missing core group"
+grep -q "^(untagged):$" <<<"$output" || fail "--by-package missing (untagged) bucket"
+[[ "$(tail -1 <<<"$output")" == *MISC-001* ]] || fail "(untagged) bucket must come last"
 pass
 
 # Test 56: PKG-003 — rollup --by-package renders the grouped module view.
 echo -n "Test: rollup --by-package groups modules with (untagged) last... "
 output=$($APS rollup --plans "$SCRIPT_DIR/fixtures/pkgnext/plans" --by-package 2>&1) || fail "rollup --by-package failed"
-echo "$output" | grep -q "^### core$" || fail "missing core heading"
-echo "$output" | grep -q "AUTH | In Progress" || fail "missing tagged module row"
-echo "$output" | grep -q "^### (untagged)$" || fail "missing (untagged) heading"
+grep -q "^### core$" <<<"$output" || fail "missing core heading"
+grep -q "AUTH | In Progress" <<<"$output" || fail "missing tagged module row"
+grep -q "^### (untagged)$" <<<"$output" || fail "missing (untagged) heading"
 echo "$output" | awk '/### \(untagged\)/{f=1} f && /MISC/{found=1} END{exit !found}' || fail "MISC not under (untagged)"
 pass
 
@@ -1031,7 +1050,7 @@ cmp -s "$MNG_MARKER" "$MNG_DIR/.marker-before" || fail "fresh update rewrote the
 # Dirty: user edit is refused and preserved
 echo "user edit" >> "$MNG_SKILL/SKILL.md"
 output=$(APS_LOCAL="$PROJECT_ROOT" $APS update "$MNG_DIR" 2>&1) || fail "update on dirty tree errored"
-echo "$output" | grep -q "local edits" || fail "dirty tree not reported"
+grep -q "local edits" <<<"$output" || fail "dirty tree not reported"
 grep -q "user edit" "$MNG_SKILL/SKILL.md" || fail "dirty tree was overwritten"
 # Stale: valid old marker refreshes without touching matching content
 sed -i '$ d' "$MNG_SKILL/SKILL.md"
@@ -1047,13 +1066,13 @@ APS_LOCAL="$PROJECT_ROOT" $APS update "$MNG_DIR" > /dev/null 2>&1 || fail "updat
 rm "$MNG_MARKER"
 echo "custom skill" > "$MNG_SKILL/SKILL.md"
 output=$(APS_LOCAL="$PROJECT_ROOT" $APS update "$MNG_DIR" 2>&1) || fail "update on unmanaged tree errored"
-echo "$output" | grep -q "not installed by APS" || fail "unmanaged tree not reported"
+grep -q "not installed by APS" <<<"$output" || fail "unmanaged tree not reported"
 [[ ! -f "$MNG_MARKER" ]] || fail "unmanaged differing tree gained a marker"
 grep -q "custom skill" "$MNG_SKILL/SKILL.md" || fail "unmanaged tree was overwritten"
 # Broken: unreadable marker refused
 echo "{not json" > "$MNG_MARKER"
 output=$(APS_LOCAL="$PROJECT_ROOT" $APS update "$MNG_DIR" 2>&1) || fail "update on broken marker errored"
-echo "$output" | grep -q "unreadable" || fail "broken marker not reported"
+grep -q "unreadable" <<<"$output" || fail "broken marker not reported"
 grep -q "custom skill" "$MNG_SKILL/SKILL.md" || fail "broken-marker tree was overwritten"
 rm -rf "$MNG_DIR"
 pass
@@ -1084,7 +1103,7 @@ grep -q 'name: claude-code' "$UPD_DIR/.aps/config.yml" || fail "migrated config 
 [[ -f "$UPD_DIR/.claude/skills/plan-doctor/SKILL.md" ]] || fail "plan-doctor skill not installed"
 grep -q "UPD-CUSTOM-INDEX-SENTINEL" "$UPD_DIR/plans/index.aps.md" || fail "user index.aps.md was modified"
 grep -q "APS Rules" "$UPD_DIR/plans/aps-rules.md" || fail "aps-rules.md not refreshed to v2"
-ls "$UPD_DIR/.aps/backup" | grep -q . || fail "no migration backup written"
+[[ -n "$(ls "$UPD_DIR/.aps/backup")" ]] || fail "no migration backup written"
 # Second run: project is now v2 — refresh in place, no duplication, no
 # legacy resurrection, marker stays canonical byte-for-byte.
 cp "$UPD_DIR/.claude/skills/aps-planning/.aps-managed.json" "$UPD_DIR/.marker-before"
@@ -1149,19 +1168,19 @@ pass
 echo -n "Test: Model/Reasoning hints (W023, next inheritance, export)... "
 output=$($APS lint "$SCRIPT_DIR/fixtures/routing/plans" 2>&1) || true
 [[ $(echo "$output" | grep -c "W023") -eq 2 ]] || fail "expected exactly two W023 findings (got: $output)"
-echo "$output" | grep -q "Extreme" || fail "W023 missed the metadata-table Reasoning column"
-echo "$output" | grep -q "hihg" || fail "W023 missed the item-level Reasoning field"
-echo "$output" | grep -q "optional" && fail "W023 fired on placeholder prose"
-echo "$output" | grep -q "claude-opus-5" && fail "Model: must never be vocabulary-checked"
+grep -q "Extreme" <<<"$output" || fail "W023 missed the metadata-table Reasoning column"
+grep -q "hihg" <<<"$output" || fail "W023 missed the item-level Reasoning field"
+grep -q "optional" <<<"$output" && fail "W023 fired on placeholder prose"
+grep -q "claude-opus-5" <<<"$output" && fail "Model: must never be vocabulary-checked"
 output=$($APS next --plans "$SCRIPT_DIR/fixtures/routing/plans" 2>&1) || fail "next failed"
-echo "$output" | grep -q "^AUTH-001:" || fail "next did not resolve AUTH-001"
-echo "$output" | grep -qx "Model: claude-opus-5 | Reasoning: high" || fail "next did not print inherited hints (got: $output)"
+grep -q "^AUTH-001:" <<<"$output" || fail "next did not resolve AUTH-001"
+grep -qx "Model: claude-opus-5 | Reasoning: high" <<<"$output" || fail "next did not print inherited hints (got: $output)"
 output=$($APS next --plans "$SCRIPT_DIR/fixtures/pkgnext/plans" 2>&1) || fail "next (pkgnext) failed"
-echo "$output" | grep -q "^Model:" && fail "next printed a Model line for a plan without hints"
+grep -q "^Model:" <<<"$output" && fail "next printed a Model line for a plan without hints"
 output=$($APS export --plans "$SCRIPT_DIR/fixtures/routing/plans" 2>&1) || fail "export failed"
-echo "$output" | grep -qF '"id":"AUTH-001","title":"Login","status":"Ready","line":16,"dependencies":[],"packages":null,"model":"claude-opus-5","reasoning":"high"' \
+grep -qF '"id":"AUTH-001","title":"Login","status":"Ready","line":16,"dependencies":[],"packages":null,"model":"claude-opus-5","reasoning":"high"' <<<"$output" \
   || fail "export missing inherited model/reasoning on AUTH-001 (got: $output)"
-echo "$output" | grep -qF '"model":"claude-sonnet-5","reasoning":"Low"' || fail "export missing item-level override on AUTH-002"
+grep -qF '"model":"claude-sonnet-5","reasoning":"Low"' <<<"$output" || fail "export missing item-level override on AUTH-002"
 pass
 
 # Test 62: CIB-007 — bash `aps --version` reports a clap-shaped `aps <semver>`
@@ -1170,11 +1189,11 @@ pass
 # test/cli-parity.sh.
 echo -n "Test: --version reports the CLI version... "
 ver=$(env -u APS_CLI_VERSION "$APS" --version) || fail "aps --version exited non-zero"
-echo "$ver" | grep -qxE 'aps [0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.-]+)?' \
+grep -qxE 'aps [0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.-]+)?' <<<"$ver" \
   || fail "unexpected --version: $ver"
 vflag=$(env -u APS_CLI_VERSION "$APS" -V) || fail "aps -V exited non-zero"
 [[ "$ver" == "$vflag" ]] || fail "-V ($vflag) diverged from --version ($ver)"
-"$APS" --help | grep -q -- '--version' || fail "aps --help does not mention --version"
+grep -q -- '--version' <<<"$("$APS" --help)" || fail "aps --help does not mention --version"
 crate_ver=$(awk -F'"' '/^version = / {print $2; exit}' "$PROJECT_ROOT/cli/Cargo.toml")
 [[ -n "$crate_ver" ]] || fail "could not read version from cli/Cargo.toml"
 [[ "$ver" == "aps $crate_ver" ]] || fail "bash --version ($ver) != crate ($crate_ver)"
@@ -1193,11 +1212,11 @@ for manifest in lib/scaffold.sh scaffold/init.sh scaffold/install scaffold/updat
   grep -qF 'lib/release.sh' "$PROJECT_ROOT/$manifest" || fail "$manifest manifest missing lib/release.sh"
 done
 output=$(cd "$REL_TMP" && $APS release status 0.5.0 --plans plans 2>&1) || fail "release status failed: $output"
-echo "$output" | grep -qF 'Work items: 10 in scope — 8 Complete, 2 awaiting closeout, 0 open' \
+grep -qF 'Work items: 10 in scope — 8 Complete, 2 awaiting closeout, 0 open' <<<"$output" \
   || fail "release status miscounted (got: $output)"
 before=$(cat "$REL_TMP/plans/modules/monorepo.aps.md")
 output=$(cd "$REL_TMP" && $APS release close 0.5.0 --plans plans 2>&1) || fail "release close dry run failed: $output"
-echo "$output" | grep -qF 'Advancing 2 work item(s):' || fail "dry run did not list the two Merged items (got: $output)"
+grep -qF 'Advancing 2 work item(s):' <<<"$output" || fail "dry run did not list the two Merged items (got: $output)"
 [[ "$(cat "$REL_TMP/plans/modules/monorepo.aps.md")" == "$before" ]] || fail "dry run wrote to the plan tree"
 sed 's/^| Status           | Shipped/| Status           | Cutting/' "$REL_TMP/plans/releases/v0.5.0.md" > "$REL_TMP/cutting.md"
 cp "$REL_TMP/plans/releases/v0.5.0.md" "$REL_TMP/shipped.md"

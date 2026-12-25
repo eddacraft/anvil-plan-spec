@@ -192,7 +192,7 @@ orch_field_value() {
   local content="$1"
   local field="$2"
 
-  printf '%s\n' "$content" | awk -v field="$field" '
+  awk -v field="$field" '
     $0 ~ "^- \\*\\*" field ":\\*\\*" {
       sub("^- \\*\\*" field ":\\*\\*[[:space:]]*", "")
       if ($0 != "") print
@@ -206,7 +206,7 @@ orch_field_value() {
       next
     }
     found { exit }
-  '
+  ' <<<"$content"
 }
 
 orch_item_content() {
@@ -1935,7 +1935,7 @@ orch_proactive_promote() {
   governed=$(cd "$plans_dir" 2>/dev/null && pwd -P) || governed=""
   [[ "$governed" == "$tree" ]] || { echo false; return 0; }
 
-  value=$(sed -n 's/^proactive_promote://p' "$config" | head -n 1 | tr -d '\r')
+  value=$(sed -n '/^proactive_promote:/{s/^proactive_promote://p;q;}' "$config" | tr -d '\r')
   value=$(orch_trim "$value")
   case "$value" in
     \"*) value="${value#\"}"; value="${value%%\"*}" ;;
