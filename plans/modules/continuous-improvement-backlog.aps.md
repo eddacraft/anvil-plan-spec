@@ -596,7 +596,7 @@ is promoted back to the relevant module.
 
 ### CIB-016: Read terminal header suffixes in orchestration
 
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-25
 - **Promoted:** auto 2026-12-25
 - **Intent:** Make `aps next` / `start` / `graph` read a compacted item's
   header suffix the way lint and `aps release` already do.
@@ -784,7 +784,7 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 16/23 work items Complete
+- **Progress:** 17/23 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -805,7 +805,8 @@ is promoted back to the relevant module.
   `Released` / `Shipped` in the Status field. CIB-021 (release-intent
   metadata) completed on 2026-12-25: D-014 records the decision and REL-006 the
   build. CIB-016 to CIB-020, CIB-022, and CIB-023 were promoted to Ready on
-  2026-12-25 (PROMO-005).
+  2026-12-25 (PROMO-005). CIB-016 (finished items recognised by header suffix,
+  `Released`, or `Shipped`) completed on 2026-12-25.
 
 ## Decisions
 
