@@ -715,6 +715,27 @@ full stop, means no dependencies in Rust and bash.
 
 ---
 
+### ISS-035: The promote test depends on downloads from GitHub
+
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Closed (2026-12-25) |
+| Severity   | Low                 |
+| Discovered | 2026-12-24          |
+| Module     | DOGFOOD             |
+
+**Context:** `test/promote.sh` ran the bash `aps init` without `APS_LOCAL`, so it
+downloaded eight templates from GitHub. If one download failed, the half-made
+`plans/` directory made the fallback `aps init` fail too, with its output hidden.
+
+**Impact:** The CLI test suite failed now and then in CI with no explanation. It
+also tested the templates on `main`, not the ones in the checkout.
+
+**Resolution:** The test uses the templates in the checkout and reports a failed
+`aps init`.
+
+---
+
 ### ISS-034: The session-end hook can fail when many files changed
 
 | Field      | Value               |
@@ -746,9 +767,8 @@ there first.
 
 **Context:** The bash rules used `echo "$content" | grep -q …` under `pipefail`.
 `grep -q` stops at the first match, so `echo` could be killed by SIGPIPE and the
-match then counted as a failure. Found after `test/promote.sh` failed once in CI
-and passed on a rerun; that log did not show the cause, so the link is likely
-but not proven.
+match then counted as a failure. Found while looking into ISS-035, which has a
+different cause.
 
 **Impact:** Occasional false lint findings such as E005, and Draft items wrongly
 held by `aps promote`. Under load, required-field checks on one valid item gave

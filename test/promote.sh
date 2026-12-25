@@ -214,10 +214,12 @@ Promoted 5 items to Ready:
 
   # aps update keeps the setting.
   rm -rf "$DIR"; mkdir -p "$DIR"
-  run init --non-interactive
+  # APS_LOCAL: without it the bash CLI downloads its templates from GitHub.
+  APS_LOCAL="$ROOT" run init --non-interactive
   if [[ $RC -ne 0 ]]; then
-    (cd "$DIR" && APS_LOCAL="$ROOT" "$APS" init . --profile solo --scope small --tools claude-code) >/dev/null 2>&1
+    APS_LOCAL="$ROOT" run init . --profile solo --scope small --tools claude-code
   fi
+  expect "init exit code" 0 "$RC"
   printf 'proactive_promote: true  # keep\n' >> "$DIR/.aps/config.yml"
   (cd "$DIR" && APS_LOCAL="$ROOT" "$APS" update) >/dev/null 2>&1 || fail "aps update failed"
   expect "update keeps the setting" "proactive_promote: true  # keep" "$(grep '^proactive_promote' "$DIR/.aps/config.yml")"
