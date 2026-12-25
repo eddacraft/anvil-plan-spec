@@ -7,3 +7,5 @@ profile: solo
 plans_dir: plans/
 docs_dir: docs/
 tooling_root: .aps/
+# Standing approval: eligible Draft items become Ready (docs/usage.md)
+proactive_promote: true

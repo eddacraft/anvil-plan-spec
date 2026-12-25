@@ -596,7 +596,8 @@ is promoted back to the relevant module.
 
 ### CIB-016: Read terminal header suffixes in orchestration
 
-- **Status:** Draft
+- **Status:** Ready
+- **Promoted:** auto 2026-12-25
 - **Intent:** Make `aps next` / `start` / `graph` read a compacted item's
   header suffix the way lint and `aps release` already do.
 - **Expected Outcome:** An item with no `- **Status:**` field whose header ends
@@ -624,7 +625,8 @@ is promoted back to the relevant module.
 
 ### CIB-017: Add an optional closed-without-delivery state
 
-- **Status:** Draft
+- **Status:** Ready
+- **Promoted:** auto 2026-12-25
 - **Intent:** Let a plan record work that was closed without being delivered,
   without orchestration reading it as unknown and silently stranding its
   dependants.
@@ -650,7 +652,8 @@ is promoted back to the relevant module.
 
 ### CIB-018: Audit Ready items whose Files no longer exist
 
-- **Status:** Draft
+- **Status:** Ready
+- **Promoted:** auto 2026-12-25
 - **Intent:** Catch Ready work items that have gone stale because the files
   they name were moved or deleted.
 - **Expected Outcome:** `aps audit` reports a new advisory finding for each
@@ -672,7 +675,8 @@ is promoted back to the relevant module.
 
 ### CIB-019: Require a lift condition on holds and blocks
 
-- **Status:** Draft
+- **Status:** Ready
+- **Promoted:** auto 2026-12-25
 - **Intent:** Stop `Blocked` and deferred items from staying parked on a
   reason nobody can re-check.
 - **Expected Outcome:** `aps-rules.md` states that a `Blocked` status carries a
@@ -693,7 +697,8 @@ is promoted back to the relevant module.
 
 ### CIB-020: Check stated progress counts against item statuses
 
-- **Status:** Draft
+- **Status:** Ready
+- **Promoted:** auto 2026-12-25
 - **Intent:** Stop hand-written `N/M` progress counts from drifting away from
   the work-item statuses they summarise.
 - **Expected Outcome:** Lint warns when a module's stated count (a
@@ -735,7 +740,8 @@ is promoted back to the relevant module.
 
 ### CIB-022: Document triage fields for standing intake modules
 
-- **Status:** Draft
+- **Status:** Ready
+- **Promoted:** auto 2026-12-25
 - **Intent:** Give standing intake modules a shared way to say how bad an item
   is and whether it should be picked up now.
 - **Expected Outcome:** `aps-rules.md` and the module documentation describe
@@ -755,7 +761,8 @@ is promoted back to the relevant module.
 
 ### CIB-023: Document cross-module callout conventions
 
-- **Status:** Draft
+- **Status:** Ready
+- **Promoted:** auto 2026-12-25
 - **Intent:** Give authors one documented way to point from an item or module
   to related work in another module.
 - **Expected Outcome:** `aps-rules.md` lists `Coordinates with:`,
@@ -787,13 +794,14 @@ is promoted back to the relevant module.
   adoption) completed on 2026-09-18. CIB-013 (anvil-style Left/Right setup step
   navigation) completed on 2026-09-18. CIB-014 (optional `Merged` work-item
   state, D-049) completed on 2026-12-19; its verification found CIB-016
-  (orchestration ignores terminal header suffixes), now Draft. CIB-015 (index
+  (orchestration ignores terminal header suffixes). CIB-015 (index
   module links confined to the plan root, ISS-002) completed on 2026-12-19.
   CIB-017 through CIB-023 were added as Draft on 2026-12-21 from a survey of
   anvil-001's deviations from canonical APS, and CIB-016 was widened to cover
   `Released` / `Shipped` in the Status field. CIB-021 (release-intent
   metadata) completed on 2026-12-25: D-014 records the decision and REL-006 the
-  build.
+  build. CIB-016 to CIB-020, CIB-022, and CIB-023 were promoted to Ready on
+  2026-12-25 (PROMO-005).
 
 ## Decisions
 

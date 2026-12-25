@@ -1,9 +1,10 @@
 # PROMO evidence
 
-Results for PROMO-001 to PROMO-004 against
+Results for PROMO-001 to PROMO-005 against
 [the approved mapping](../verification/PROMO.mapping.json), revision PROMO@8.
 Commands and tools are in [the project profile](../verification/profile.json).
-Run on Linux, 2026-12-24, with PowerShell 7.6.9.
+Run on Linux, 2026-12-24, with PowerShell 7.6.9. PROMO-005 was run on
+2026-12-25.
 
 ## Checks
 
@@ -40,7 +41,7 @@ Run on Linux, 2026-12-24, with PowerShell 7.6.9.
 | PROMO-AGENT@1 | Planner runs below; text review by the verifier |
 | PROMO-WRITERS@1 | `release-parity.sh`, `cli-parity.sh` merged fixture, base comparison below |
 | PROMO-RULES@1 | Text review by the verifier; `git diff templates/` is empty |
-| PROMO-ADOPT@1 | Not started: PROMO-005 waits for the owner |
+| PROMO-ADOPT@1 | Adoption run below; the owner reviews the pull request |
 
 ## Behaviour with the setting off
 
@@ -119,6 +120,17 @@ Changes with the setting off:
 +  - Which language comes first? Proposed default: Spanish (`es`, "Hola"),
 +    with English when `lang` is omitted.
 ```
+
+## Adoption run (PROMO-005)
+
+- The `aps promote` preview on `main` at `815f6fe` listed seven items: CIB-016
+  to CIB-020, CIB-022, and CIB-023. The owner approved that list on 2026-12-25.
+- No Draft item had a question left in `Notes:`, so nothing needed moving to
+  `Open questions:`. The CIB questions were settled earlier in D-010 to D-015.
+- `aps promote --apply` promoted the same seven items. Items in Draft modules
+  and REL-006, which has an Approval Gate, stayed Draft.
+- Bash and Rust wrote identical files. A second run promoted nothing.
+- `aps next` offered no item before the run and CIB-016 after it.
 
 ## Review history
 
