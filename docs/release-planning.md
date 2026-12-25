@@ -131,6 +131,38 @@ the plan itself rather than letting it drift:
   Re-grouping What Ships, tightening Success Criteria, and adding risks as
   they surface are all expected.
 
+## Holding work back
+
+Sometimes work is merged but must not ship yet: a partner has not signed, or a
+review is still open. Say so on the work item:
+
+```markdown
+- **Status:** Merged: 2026-12-20 via PR #41
+- **Release intent:** hold
+- **Hold condition:** The partner signs the data agreement
+```
+
+| `Release intent:` | Meaning                                                 |
+| ----------------- | ------------------------------------------------------- |
+| `candidate`       | May ship once merged. The same as leaving the field out |
+| `hold`            | Must not ship until `Hold condition:` is met            |
+| `never`           | Nothing to ship, such as docs or internal work          |
+
+This records intent only. To keep merged code out of a build, revert it, put it
+behind a feature flag, or leave it on another branch.
+
+- **Before the cut,** `aps release status` lists held items with what each one
+  waits for, and warns when the record says one of them ships.
+- `aps release notes` puts held items under a last heading to remove before
+  publishing, and leaves `never` items out.
+- `aps release close` leaves held items as they are, which keeps their module
+  open. It marks merged `never` items `Complete` without a `Released:` line.
+
+To lift a hold, change the intent to `candidate` or remove both fields. The tools
+show the condition but never decide that it has been met. Any value other than
+these three counts as `hold`, and `aps lint` reports it (W028). The spellings
+`releaseIntent:` and `holdCondition:` work too.
+
 ## Status flow
 
 The `Status` row in the header table tracks where the release is in its

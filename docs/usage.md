@@ -119,6 +119,7 @@ Files ending in `.aps.md` keep their normal APS validation rules.
 | W025 | Work Item      | A `Ready` or `Draft` item depends on one that was closed without delivery (`Superseded` or `Removed`), so nothing will ever unblock it — re-point it or close it too |
 | W026 | Work Item      | Status is `Blocked` with no reason; a date alone does not count |
 | W027 | Module         | A stated `N/M` count disagrees with the module's work items. Reads a `Progress` metadata column and `- **Progress:**` lines outside work items; `N` counts `Complete` and `Merged` items. Counts of "coordinated" items and `journal` modules are skipped |
+| W028 | Work Item      | `Release intent:` is `hold` with no `Hold condition:`, or is not `candidate`, `hold`, or `never` (which counts as `hold`) |
 
 > **Nested plans (monorepos).** When `aps lint` is pointed at a federated
 > **parent** `index.aps.md` (one with a `## Child Plans` section), it follows

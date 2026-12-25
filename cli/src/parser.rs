@@ -699,6 +699,85 @@ pub fn gate_is_set(content: &[&str], name: &str) -> bool {
     })
 }
 
+/// What a work item says about shipping its merged work (REL-006).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Intent {
+    Candidate,
+    Hold,
+    Never,
+}
+
+/// The `Release intent:` and `Hold condition:` fields of a work item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseIntent {
+    pub intent: Intent,
+    /// The value as written, without the note that may follow it.
+    pub word: String,
+    /// False when the value is not `candidate`, `hold`, or `never`.
+    pub known: bool,
+    pub condition: String,
+}
+
+/// Read an item's release intent (`ORCH_AWK_INTENT`). An unknown value counts as a
+/// hold, because recording work as shipped by mistake is worse than waiting.
+/// `content` must not include code blocks.
+pub fn release_intent(content: &[&str]) -> ReleaseIntent {
+    let condition = labelled_value(content, "holdcondition").unwrap_or_default();
+    let Some(value) = labelled_value(content, "releaseintent") else {
+        return ReleaseIntent {
+            intent: Intent::Candidate,
+            word: String::new(),
+            known: true,
+            condition,
+        };
+    };
+    let word: String = value
+        .trim_start_matches([' ', '\t', '`', '*', '"'])
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+        .collect();
+    let (intent, known) = match word.to_ascii_lowercase().as_str() {
+        "candidate" => (Intent::Candidate, true),
+        "hold" => (Intent::Hold, true),
+        "never" => (Intent::Never, true),
+        _ => (Intent::Hold, false),
+    };
+    ReleaseIntent {
+        intent,
+        word,
+        known,
+        condition,
+    }
+}
+
+/// First value of a field on one line, with its continuation lines. The name is
+/// compared without spaces or letter case, so `releaseIntent` matches
+/// `Release intent`.
+fn labelled_value(content: &[&str], want: &str) -> Option<String> {
+    const BLANK: [char; 2] = [' ', '\t'];
+    let mut lines = content.iter();
+    let mut out = lines.find_map(|line| {
+        let (label, rest) = line.strip_prefix("- **")?.split_once("**")?;
+        let (label, rest) = match label.strip_suffix(':') {
+            Some(label) => (label, rest),
+            None => (label, rest.strip_prefix(':')?),
+        };
+        let label = label.replace(BLANK, "").to_ascii_lowercase();
+        (label == want).then(|| rest.trim_matches(BLANK).to_string())
+    })?;
+    for line in lines {
+        let text = line.trim_matches(BLANK);
+        if !line.starts_with(BLANK) || text.is_empty() {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(text.strip_prefix("- ").unwrap_or(text));
+    }
+    Some(out)
+}
+
 /// Normalize a status string (`orch_normalize_status`): strip leading
 /// non-letters, then prefix-match the known states.
 pub fn normalize_status(raw: &str, fallback: &str) -> String {
@@ -1158,6 +1237,62 @@ mod tests {
         assert_eq!(normalize_status("In Progress", "Ready"), "In Progress");
         assert_eq!(normalize_status("", "Draft"), "Draft");
         assert_eq!(normalize_status("Shipped", "Ready"), "Unknown");
+    }
+
+    #[test]
+    fn release_intent_reads_both_spellings_and_defaults_to_hold() {
+        for (line, intent, word, known) in [
+            (
+                "- **Release intent:** candidate",
+                Intent::Candidate,
+                "candidate",
+                true,
+            ),
+            (
+                "- **releaseIntent:** `Hold` for now",
+                Intent::Hold,
+                "Hold",
+                true,
+            ),
+            (
+                "- **Release Intent**: never, docs",
+                Intent::Never,
+                "never",
+                true,
+            ),
+            (
+                "- **Release intent:** deferred",
+                Intent::Hold,
+                "deferred",
+                false,
+            ),
+            (
+                "- **Release intent:** candidate-later",
+                Intent::Hold,
+                "candidate-later",
+                false,
+            ),
+            ("- **Release intent:**", Intent::Hold, "", false),
+            ("**releaseIntent:** hold", Intent::Candidate, "", true),
+        ] {
+            let got = release_intent(&[line]);
+            assert_eq!(
+                (got.intent, got.word.as_str(), got.known),
+                (intent, word, known),
+                "{line}"
+            );
+        }
+        let content = [
+            "- **Release intent:**",
+            "  hold",
+            "- **holdCondition:** The partner signs,",
+            "  - and legal agrees",
+            "",
+            "  not part of it",
+        ];
+        let got = release_intent(&content);
+        assert_eq!(got.intent, Intent::Hold);
+        assert_eq!(got.condition, "The partner signs, and legal agrees");
     }
 
     #[test]

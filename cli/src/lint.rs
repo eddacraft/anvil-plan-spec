@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::IsTerminal;
 use std::path::Path;
 
-use crate::parser::{self, FileType, PlanFile};
+use crate::parser::{self, FileType, Intent, PlanFile};
 
 /// Per-child work-item ID registry for cross-tree (`<name>:<ID>`) resolution
 /// (MONO-007). Keyed by the path-derived child name.
@@ -1171,6 +1171,7 @@ fn lint_work_items(
         check_w024_ready_questions(report, plan, &item.header, item.line);
         check_w025_closed_dependency(report, plan, &item.header, item.line, child_ids, closed_ids);
         check_w026_blocked_reason(report, plan, &item.header, item.line);
+        check_w028_release_intent(report, plan, &item.header, item.line);
     }
 }
 
@@ -1251,6 +1252,24 @@ fn check_w026_blocked_reason(report: &mut LintReport, plan: &PlanFile, header: &
             Some(line),
         );
     }
+}
+
+/// W028: a release hold with nothing to lift it, or an intent the tools do not know
+/// and so treat as a hold (REL-006).
+fn check_w028_release_intent(report: &mut LintReport, plan: &PlanFile, header: &str, line: usize) {
+    let content = parser::outside_fences(&plan.item_content(line));
+    let release = parser::release_intent(&content);
+    let message = if !release.known {
+        format!(
+            "{header}: Release intent '{}' is not candidate, hold, or never, so it counts as hold",
+            release.word
+        )
+    } else if release.intent == Intent::Hold && release.condition.is_empty() {
+        format!("{header}: Release intent is hold with no Hold condition")
+    } else {
+        return;
+    };
+    report.add(&plan.path, Severity::Warning, "W028", message, Some(line));
 }
 
 /// True when text holds anything besides digits, spaces, and punctuation. `#`

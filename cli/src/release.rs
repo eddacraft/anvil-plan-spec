@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use crate::date;
 use crate::next::plan_roots;
 use crate::orchestrate::{RewriteMode, rewrite_work_item};
-use crate::parser::{self, PlanFile};
+use crate::parser::{self, Intent, PlanFile};
 
 /// Fallback for `aps release new` when the project has no
 /// `plans/releases/.release.template.md` of its own.
@@ -704,8 +704,21 @@ fn named_item_ids(text: &str) -> Vec<String> {
 enum Life {
     /// `Merged` / `Released` / `Shipped` — awaiting release closeout.
     Releasable,
+    /// Merged, but `Release intent: hold` keeps it out of releases (REL-006).
+    Held,
+    /// Merged with `Release intent: never`: closes out, but nothing ships.
+    NothingToShip,
     Complete,
+    /// `Superseded` / `Removed` — closed without delivery (CIB-017).
+    Closed,
     Open,
+}
+
+impl Life {
+    /// No work is left, so it does not keep its module open.
+    fn is_finished(self) -> bool {
+        matches!(self, Life::Complete | Life::Closed)
+    }
 }
 
 /// True when `text` begins with `word` as a whole word.
@@ -736,6 +749,9 @@ fn lifecycle(raw: &str) -> Life {
     }
     if parser::normalize_status(&letters, "") == "Complete" {
         return Life::Complete;
+    }
+    if letters.starts_with("Superseded") || letters.starts_with("Removed") {
+        return Life::Closed;
     }
     Life::Open
 }
@@ -776,6 +792,47 @@ struct TreeItem {
     file: String,
     raw_status: String,
     module: String,
+    intent: Intent,
+    /// What lifts the hold, for display. Empty unless `intent` is `Hold`.
+    until: String,
+}
+
+impl TreeItem {
+    /// The lifecycle bucket, with the release intent applied to merged work.
+    fn life(&self) -> Life {
+        match (lifecycle(&self.raw_status), self.intent) {
+            (Life::Releasable, Intent::Hold) => Life::Held,
+            (Life::Releasable, Intent::Never) => Life::NothingToShip,
+            (life, _) => life,
+        }
+    }
+}
+
+/// What a held item is waiting for.
+fn hold_until(release: &parser::ReleaseIntent) -> String {
+    if release.intent != Intent::Hold {
+        String::new()
+    } else if !release.condition.is_empty() {
+        release.condition.clone()
+    } else if release.known || release.word.is_empty() {
+        "no condition given".to_string()
+    } else {
+        format!(
+            "no condition given ('{}' is not a known intent, so it counts as hold)",
+            release.word
+        )
+    }
+}
+
+/// Print held items, sorted by ID.
+fn print_held(items: &[TreeItem]) {
+    let mut items: Vec<&TreeItem> = items.iter().collect();
+    items.sort_by(|a, b| a.id.cmp(&b.id));
+    let width = items.iter().map(|item| item.id.len()).max().unwrap_or(0);
+    for item in items {
+        println!("  {:<width$}  {}", item.id, item.title);
+        println!("    until: {}", item.until);
+    }
 }
 
 #[derive(Debug, Default)]
@@ -904,6 +961,11 @@ fn build_scope(record: &ReleaseRecord, tree: &Tree) -> Scope {
                 if seen.insert(item.id.clone()) {
                     scope.items.push(item.clone());
                 }
+                if item.life() == Life::Held {
+                    scope.warnings.push(format!(
+                        "the record says {id} ships, but its release intent holds it back"
+                    ));
+                }
             }
             None => scope.unresolved.push(id.clone()),
         }
@@ -963,12 +1025,15 @@ fn load_tree(plans: &Path) -> Tree {
                 if raw_status.is_empty() {
                     raw_status = header_terminal_suffix(&header.header);
                 }
+                let release = parser::release_intent(&parser::outside_fences(&content));
                 tree.items.push(TreeItem {
                     id: id.to_string(),
                     title: parser::work_item_title(&header.header),
                     file: file.clone(),
                     raw_status,
                     module: module_id.clone(),
+                    intent: release.intent,
+                    until: hold_until(&release),
                 });
             }
         }
@@ -1122,6 +1187,7 @@ pub struct Advance {
     pub file: String,
     pub from: String,
     pub to: String,
+    /// Empty when nothing ships (`Release intent: never`).
     pub evidence: String,
 }
 
@@ -1153,6 +1219,7 @@ pub struct ClosePlan {
     pub advances: Vec<Advance>,
     pub rows: Vec<RowChange>,
     pub skips: Vec<Skip>,
+    held: Vec<TreeItem>,
     pub unresolved: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -1234,20 +1301,25 @@ pub fn plan_close(
     }
 
     for item in &scope.items {
-        match lifecycle(&item.raw_status) {
-            Life::Releasable => plan.advances.push(Advance {
+        match item.life() {
+            Life::Held => plan.held.push(item.clone()),
+            life @ (Life::Releasable | Life::NothingToShip) => plan.advances.push(Advance {
                 id: item.id.clone(),
                 module: item.module.clone(),
                 file: item.file.clone(),
                 from: item.raw_status.clone(),
                 to: format!("Complete: {}", plan.date),
-                evidence: evidence_line(&plan.version, &plan.date, &plan.tag, &item.raw_status),
+                evidence: if life == Life::NothingToShip {
+                    String::new()
+                } else {
+                    evidence_line(&plan.version, &plan.date, &plan.tag, &item.raw_status)
+                },
             }),
             Life::Complete => plan.skips.push(Skip {
                 id: item.id.clone(),
                 reason: "already Complete".to_string(),
             }),
-            Life::Open => plan.skips.push(Skip {
+            Life::Open | Life::Closed => plan.skips.push(Skip {
                 id: item.id.clone(),
                 reason: format!(
                     "status '{}' is not a release state",
@@ -1262,7 +1334,7 @@ pub fn plan_close(
     }
 
     // A module row only advances when this closeout actually advanced items in
-    // it *and* every item in it is now terminal — the same judgement the
+    // it *and* no item in it is unfinished — the same judgement the
     // manual sweeps made, and it never touches a module the release did not
     // move.
     let mut touched: BTreeMap<String, ()> = BTreeMap::new();
@@ -1277,7 +1349,7 @@ pub fn plan_close(
             .map(|advance| advance.id.as_str())
             .collect();
         let all_terminal = tree.items_in(file).all(|item| {
-            advanced.contains(item.id.as_str()) || lifecycle(&item.raw_status) == Life::Complete
+            advanced.contains(item.id.as_str()) || lifecycle(&item.raw_status).is_finished()
         });
         if !all_terminal {
             continue;
@@ -1285,7 +1357,7 @@ pub fn plan_close(
         let Some(module) = tree.module_by_file(file) else {
             continue;
         };
-        if lifecycle(&module.raw_status) == Life::Complete {
+        if lifecycle(&module.raw_status).is_finished() {
             continue;
         }
         let Ok(module_plan) = PlanFile::load(file) else {
@@ -1309,7 +1381,7 @@ pub fn plan_close(
             continue;
         };
         match index_status_cell(&index_plan, file) {
-            Some((line, col, from)) if lifecycle(&from) != Life::Complete => {
+            Some((line, col, from)) if !lifecycle(&from).is_finished() => {
                 plan.rows.push(RowChange {
                     kind: "index",
                     module: module.id.clone(),
@@ -1337,7 +1409,9 @@ pub fn plan_close(
 fn apply_close(plan: &ClosePlan) -> Result<(), String> {
     for advance in &plan.advances {
         rewrite_work_item(&advance.file, &advance.id, RewriteMode::Status, &advance.to)?;
-        set_item_field(&advance.file, &advance.id, "Released", &advance.evidence)?;
+        if !advance.evidence.is_empty() {
+            set_item_field(&advance.file, &advance.id, "Released", &advance.evidence)?;
+        }
     }
     for row in &plan.rows {
         // Work-item rewrites can shift lines, so re-locate the cell by content.
@@ -1563,6 +1637,9 @@ pub fn cmd_release_status(plan_root: &str, version: Option<&str>) -> i32 {
     let mut complete = 0usize;
     let mut releasable = 0usize;
     let mut open = 0usize;
+    let mut unshipped = 0usize;
+    let mut closed = 0usize;
+    let mut held: Vec<TreeItem> = Vec::new();
     let mut rows: Vec<(String, String, String)> = Vec::new();
     for file in &scope.module_files {
         let Some(module) = tree.module_by_file(file) else {
@@ -1571,9 +1648,21 @@ pub fn cmd_release_status(plan_root: &str, version: Option<&str>) -> i32 {
         let mut module_complete = 0usize;
         let mut module_total = 0usize;
         let mut module_releasable = 0usize;
+        let mut module_unshipped = 0usize;
+        let mut module_closed = 0usize;
+        let held_before = held.len();
         for item in tree.items_in(file) {
             module_total += 1;
-            match lifecycle(&item.raw_status) {
+            match item.life() {
+                Life::Held => held.push(item.clone()),
+                Life::NothingToShip => {
+                    module_unshipped += 1;
+                    unshipped += 1;
+                }
+                Life::Closed => {
+                    module_closed += 1;
+                    closed += 1;
+                }
                 Life::Complete => {
                     module_complete += 1;
                     complete += 1;
@@ -1585,14 +1674,15 @@ pub fn cmd_release_status(plan_root: &str, version: Option<&str>) -> i32 {
                 Life::Open => open += 1,
             }
         }
-        let note = if module_releasable > 0 {
-            format!(
-                "module: {}, {module_releasable} awaiting closeout",
-                blank_as_dash(&module.raw_status)
-            )
-        } else {
-            format!("module: {}", blank_as_dash(&module.raw_status))
-        };
+        let mut note = format!("module: {}", blank_as_dash(&module.raw_status));
+        if module_releasable > 0 {
+            note.push_str(&format!(", {module_releasable} awaiting closeout"));
+        }
+        note.push_str(&extra_counts(
+            held.len() - held_before,
+            module_unshipped,
+            module_closed,
+        ));
         rows.push((
             module.id.clone(),
             format!("{module_complete}/{module_total} complete"),
@@ -1604,7 +1694,10 @@ pub fn cmd_release_status(plan_root: &str, version: Option<&str>) -> i32 {
         if scope.module_files.contains(&item.file) {
             continue;
         }
-        match lifecycle(&item.raw_status) {
+        match item.life() {
+            Life::Held => held.push(item.clone()),
+            Life::NothingToShip => unshipped += 1,
+            Life::Closed => closed += 1,
             Life::Complete => complete += 1,
             Life::Releasable => releasable += 1,
             Life::Open => open += 1,
@@ -1623,12 +1716,13 @@ pub fn cmd_release_status(plan_root: &str, version: Option<&str>) -> i32 {
             println!("  {id:<width$}  {count:<counts$}  {note}");
         }
     }
-    let total = complete + releasable + open;
+    let total = complete + releasable + open + held.len() + unshipped + closed;
     println!();
     println!(
-        "Work items: {total} in scope — {complete} Complete, {releasable} awaiting closeout, {open} open"
+        "Work items: {total} in scope — {complete} Complete, {releasable} awaiting closeout, {open} open{}",
+        extra_counts(held.len(), unshipped, closed)
     );
-    if releasable > 0 {
+    if releasable + unshipped > 0 {
         println!(
             "Run `aps release close {}` to preview the closeout.",
             record.version
@@ -1640,10 +1734,31 @@ pub fn cmd_release_status(plan_root: &str, version: Option<&str>) -> i32 {
             scope.unresolved.join(", ")
         );
     }
+    if !held.is_empty() {
+        println!();
+        println!("Held back from this release:");
+        print_held(&held);
+    }
     for warning in record.warnings.iter().chain(scope.warnings.iter()) {
         eprintln!("warning: {warning}");
     }
     0
+}
+
+/// Counts that appear only when there is something to count, so plans that do
+/// not use them keep their output.
+fn extra_counts(held: usize, unshipped: usize, closed: usize) -> String {
+    let mut out = String::new();
+    for (count, label) in [
+        (held, "held"),
+        (unshipped, "with nothing to ship"),
+        (closed, "closed without delivery"),
+    ] {
+        if count > 0 {
+            out.push_str(&format!(", {count} {label}"));
+        }
+    }
+    out
 }
 
 fn blank_as_dash(value: &str) -> String {
@@ -1710,17 +1825,28 @@ pub fn cmd_release_notes(plan_root: &str, version: &str) -> i32 {
 
     let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut undated: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut held: Vec<String> = Vec::new();
     for file in &scope {
         let Some(module) = tree.module_by_file(file) else {
             continue;
         };
         let heading = format!("{} ({})", module_label(file), module.id);
         for item in tree.items_in(file) {
-            if lifecycle(&item.raw_status) != Life::Complete {
-                continue;
+            let held_line = format!("- **{}:** {} — until: {}", item.id, item.title, item.until);
+            match item.life() {
+                Life::Held => {
+                    held.push(held_line);
+                    continue;
+                }
+                Life::Complete if item.intent != Intent::Never => {}
+                _ => continue,
             }
             let date = dates_in(&item.raw_status).first().cloned();
             let Some(date) = date else {
+                if item.intent == Intent::Hold {
+                    held.push(held_line);
+                    continue;
+                }
                 undated
                     .entry(heading.clone())
                     .or_default()
@@ -1736,6 +1862,10 @@ pub fn cmd_release_notes(plan_root: &str, version: &str) -> i32 {
             if let (Some(days), Some(upper)) = (days, until_days)
                 && days > upper
             {
+                continue;
+            }
+            if item.intent == Intent::Hold {
+                held.push(held_line);
                 continue;
             }
             groups
@@ -1790,6 +1920,16 @@ pub fn cmd_release_notes(plan_root: &str, version: &str) -> i32 {
             for item in items {
                 println!("{item}");
             }
+        }
+    }
+
+    if !held.is_empty() {
+        held.sort();
+        println!();
+        println!("### Held back (remove before publishing)");
+        println!();
+        for item in held {
+            println!("{item}");
         }
     }
 
@@ -1868,7 +2008,14 @@ pub fn cmd_release_close(
 
     println!();
     if plan.advances.is_empty() {
-        println!("Advancing 0 work items — nothing is in a release state.");
+        println!(
+            "Advancing 0 work items — {}.",
+            if plan.held.is_empty() {
+                "nothing is in a release state"
+            } else {
+                "all merged work is held back"
+            }
+        );
     } else {
         println!("Advancing {} work item(s):", plan.advances.len());
         let width = plan
@@ -1882,7 +2029,11 @@ pub fn cmd_release_close(
                 "  {:<width$}  {}  {} -> {}",
                 advance.id, advance.module, advance.from, advance.to
             );
-            println!("    + - **Released:** {}", advance.evidence);
+            if advance.evidence.is_empty() {
+                println!("    nothing to ship, so no Released line");
+            } else {
+                println!("    + - **Released:** {}", advance.evidence);
+            }
             println!("    in {}", advance.file);
         }
     }
@@ -1896,6 +2047,15 @@ pub fn cmd_release_close(
                 row.kind, row.module, row.from, row.to, row.file
             );
         }
+    }
+
+    if !plan.held.is_empty() {
+        println!();
+        println!(
+            "Held back {} work item(s) — status left as it is:",
+            plan.held.len()
+        );
+        print_held(&plan.held);
     }
 
     if !plan.skips.is_empty() {
@@ -2698,6 +2858,57 @@ mod tests {
         assert!(!day_exists("2026-04-31"));
         assert!(day_exists("2000-02-29"));
         assert!(!day_exists("1900-02-29"));
+    }
+
+    // --- Release intent (REL-006) ---
+
+    #[test]
+    fn close_holds_back_held_items_and_ships_nothing_for_never() {
+        let root = std::env::temp_dir().join(format!("aps-release-intent-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let plans = root.join("plans");
+        copy_plans(Path::new("../test/fixtures/release-intent/plans"), &plans);
+        let pay = fs::read_to_string(plans.join("modules/pay.aps.md")).unwrap();
+
+        let plan = plan_close(&plans, "1.0.0", None, None).unwrap();
+        let ids: Vec<&str> = plan.advances.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "DOC-001", "OLD-001", "PAY-001", "PAY-002", "PAY-006", "PAY-011"
+            ]
+        );
+        let unshipped: Vec<&str> = plan
+            .advances
+            .iter()
+            .filter(|a| a.evidence.is_empty())
+            .map(|a| a.id.as_str())
+            .collect();
+        assert_eq!(unshipped, ["DOC-001", "PAY-006"]);
+        let held: Vec<&str> = plan.held.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(held, ["PAY-003", "PAY-004", "PAY-005", "PAY-012"]);
+        // DOC closes over its superseded item (ISS-036); PAY stays open over held
+        // work, and OLD keeps its Superseded status.
+        let rows: Vec<(&str, &str)> = plan
+            .rows
+            .iter()
+            .map(|row| (row.kind, row.module.as_str()))
+            .collect();
+        assert_eq!(rows, [("module", "DOC"), ("index", "DOC")]);
+        assert!(plan.warnings.iter().any(|w| w.contains("PAY-003 ships")));
+
+        apply_close(&plan).unwrap();
+        let after = fs::read_to_string(plans.join("modules/pay.aps.md")).unwrap();
+        let section = |text: &str, id: &str| {
+            let start = text.find(&format!("### {id}:")).unwrap();
+            let end = text[start + 4..].find("### ").unwrap() + start + 4;
+            text[start..end].to_string()
+        };
+        assert_eq!(section(&after, "PAY-003"), section(&pay, "PAY-003"));
+        let never = section(&after, "PAY-006");
+        assert!(never.contains("- **Status:** Complete: 2026-12-20"));
+        assert!(!never.contains("**Released:**"));
+        fs::remove_dir_all(root).ok();
     }
 
     // --- Table cells ---

@@ -199,15 +199,23 @@ check "status newest of pre-sweep dates"  release-dates none       release statu
 check "status version ordering (hardening)" release-hardening none release status "${P[@]}"
 check "status no What Ships"              release-nowhatships none release status 0.5.0 "${P[@]}"
 
+check "status release intents"            release-intent none      release status 1.0.0 "${P[@]}"
+check "status only held work"             release-intent none      release status 1.1.0 "${P[@]}"
+
 # --- notes --------------------------------------------------------------------
 check "notes 0.5.0 (undated)"             release-close none       release notes 0.5.0 "${P[@]}"
 check "notes 0.5.0 after apply"           release-close applied    release notes 0.5.0 "${P[@]}"
 check "notes previous-record fallback"    release-close older      release notes 0.5.0 "${P[@]}"
 check "notes unscoped record"             release-dates none       release notes 0.8.0 "${P[@]}"
 check "notes no What Ships"               release-nowhatships none release notes 0.5.0 "${P[@]}"
+check "notes release intents"             release-intent none      release notes 1.0.0 "${P[@]}"
+check "notes only held work"              release-intent none      release notes 1.1.0 "${P[@]}"
 
 # --- close (dry run) ----------------------------------------------------------
 check "close dry run"                     release-close none       release close 0.5.0 "${P[@]}"
+check "close release intents"             release-intent none      release close 1.0.0 "${P[@]}"
+check "close --apply release intents"     release-intent none      release close 1.0.0 --apply "${P[@]}"
+check "close --apply only held work"      release-intent none      release close 1.1.0 --apply "${P[@]}"
 check "close --dry-run wins over --apply" release-close none       release close 0.5.0 --apply --dry-run "${P[@]}"
 check "close tag/date overrides"          release-close none       release close 0.5.0 --tag abcdef1 --date 2026-08-01 "${P[@]}"
 check "close --flag=value forms"          release-close none       release close 0.5.0 --tag=abcdef1 --date=2026-08-01 --plans=plans

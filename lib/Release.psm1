@@ -960,7 +960,8 @@ function Get-RelFieldValue {
 }
 
 # Release lifecycle bucket of a raw status: R (Merged / Released / Shipped:
-# awaiting closeout), C (Complete / Done) or O (anything else).
+# awaiting closeout), C (Complete / Done), X (Superseded / Removed: closed
+# without delivery) or O (anything else).
 function Get-RelLifecycle {
     param([string]$Raw)
     $k = 0
@@ -975,7 +976,90 @@ function Get-RelLifecycle {
         }
     }
     if ($letters.StartsWith('Complete', $script:RelOrd) -or $letters.StartsWith('Done', $script:RelOrd)) { return 'C' }
+    if ($letters.StartsWith('Superseded', $script:RelOrd) -or $letters.StartsWith('Removed', $script:RelOrd)) { return 'X' }
     return 'O'
+}
+
+# TreeItem::life: the bucket with the release intent (REL-006) applied to merged
+# work: H (held back) or N (closes out, but nothing ships) instead of R.
+function Get-RelItemLife {
+    param($Item)
+    $life = Get-RelLifecycle $Item.RawStatus
+    if ($life -ceq 'R') {
+        if ($Item.Intent -ceq 'hold') { return 'H' }
+        if ($Item.Intent -ceq 'never') { return 'N' }
+    }
+    return $life
+}
+
+# parser::labelled_value: the first value of a field with its continuation
+# lines, or $null. Names are compared without spaces or letter case.
+function Get-RelLabelledValue {
+    param($Content, [string]$Want)
+    $blank = [char[]]@(' ', "`t")
+    $out = $null
+    foreach ($line in $Content) {
+        if ($null -ne $out) {
+            $t = $line.Trim($blank)
+            if ($t.Length -eq 0 -or $line.TrimStart($blank).Length -eq $line.Length) { break }
+            if ($t.StartsWith('- ', $script:RelOrd)) { $t = $t.Substring(2) }
+            if ($out.Length -gt 0) { $out += ' ' }
+            $out += $t
+            continue
+        }
+        if (-not $line.StartsWith('- **', $script:RelOrd)) { continue }
+        $body = $line.Substring(4)
+        $at = $body.IndexOf('**', $script:RelOrd)
+        if ($at -lt 0) { continue }
+        $label = $body.Substring(0, $at)
+        $rest = $body.Substring($at + 2)
+        if ($label.EndsWith(':', $script:RelOrd)) { $label = $label.Substring(0, $label.Length - 1) }
+        elseif ($rest.StartsWith(':', $script:RelOrd)) { $rest = $rest.Substring(1) }
+        else { continue }
+        $label = $label.Replace(' ', '').Replace("`t", '').ToLowerInvariant()
+        if ($label -ceq $Want) { $out = $rest.Trim($blank) }
+    }
+    return $out
+}
+
+# parser::release_intent plus release::hold_until: Intent (candidate, hold or
+# never) and Until, what a held item waits for. An unknown value counts as hold.
+function Get-RelIntent {
+    param($Content)
+    $value = Get-RelLabelledValue $Content 'releaseintent'
+    if ($null -eq $value) { return @{ Intent = 'candidate'; Until = '' } }
+    $word = [regex]::Match($value.TrimStart([char[]]@(' ', "`t", '`', '*', '"')), '\A[A-Za-z0-9_-]+').Value
+    $intent = $word.ToLowerInvariant()
+    if ($intent -ceq 'candidate' -or $intent -ceq 'never') { return @{ Intent = $intent; Until = '' } }
+    $until = Get-RelLabelledValue $Content 'holdcondition'
+    if ([string]::IsNullOrEmpty($until)) {
+        $until = 'no condition given'
+        if ($intent -cne 'hold' -and $word.Length -gt 0) {
+            $until += " ('" + $word + "' is not a known intent, so it counts as hold)"
+        }
+    }
+    return @{ Intent = 'hold'; Until = $until }
+}
+
+# release::print_held: held items, sorted by ID.
+function Write-RelHeld {
+    param($Items)
+    $width = 0
+    foreach ($it in $Items) { $width = [Math]::Max($width, (Get-RelByteCount $it.Id)) }
+    foreach ($it in (Sort-RelById $Items)) {
+        Write-RelOut ('  ' + (Format-RelPad $it.Id $width) + '  ' + $it.Title)
+        Write-RelOut ('    until: ' + $it.Until)
+    }
+}
+
+# release::extra_counts: counts that appear only when there is something to count.
+function Format-RelExtraCounts {
+    param([int]$Held, [int]$Unshipped, [int]$Closed)
+    $out = ''
+    if ($Held -gt 0) { $out += ', ' + $Held + ' held' }
+    if ($Unshipped -gt 0) { $out += ', ' + $Unshipped + ' with nothing to ship' }
+    if ($Closed -gt 0) { $out += ', ' + $Closed + ' closed without delivery' }
+    return $out
 }
 
 # A terminal suffix on a work-item header ("### X-001: Title -- Merged"), used
@@ -1035,14 +1119,18 @@ function Read-RelTree {
                 $id = Get-RelWorkItemId $lines[$i]
                 if ($id.Length -eq 0) { continue }
                 $content = New-Object 'System.Collections.Generic.List[string]'
+                $plain = New-Object 'System.Collections.Generic.List[string]'
                 for ($j = $i + 1; $j -lt $lines.Count; $j++) {
                     if (-not $mask[$j] -and ($lines[$j].StartsWith('## ', $script:RelOrd) -or $lines[$j].StartsWith('### ', $script:RelOrd))) { break }
                     $content.Add($lines[$j])
+                    if (-not $mask[$j]) { $plain.Add($lines[$j]) }
                 }
+                $release = Get-RelIntent $plain
                 $raw = Get-RelFieldValue $content 'Status'
                 if ($raw.Length -eq 0) { $raw = Get-RelHeaderSuffix $lines[$i] }
                 $tree.Items.Add([pscustomobject]@{
                     Id = $id; Title = (Get-RelWorkItemTitle $lines[$i]); File = $file; RawStatus = $raw; Module = $moduleId
+                    Intent = $release.Intent; Until = $release.Until
                 })
             }
         }
@@ -1129,6 +1217,9 @@ function Get-RelScope {
         foreach ($it in $Tree.Items) { if ($it.Id -ceq $id) { $hit = $it; break } }
         if ($null -ne $hit) {
             if ($seen.Add($hit.Id)) { $scope.Items.Add($hit) }
+            if ((Get-RelItemLife $hit) -ceq 'H') {
+                $scope.Warnings.Add('the record says ' + $id + ' ships, but its release intent holds it back')
+            }
         } else {
             $scope.Unresolved.Add($id)
         }
@@ -1337,6 +1428,7 @@ function Get-RelClosePlan {
         Advances = (New-Object 'System.Collections.Generic.List[object]')
         Rows = (New-Object 'System.Collections.Generic.List[object]')
         Skips = (New-Object 'System.Collections.Generic.List[object]')
+        Held = (New-Object 'System.Collections.Generic.List[object]')
         Unresolved = (New-Object 'System.Collections.Generic.List[string]')
         Warnings = (New-Object 'System.Collections.Generic.List[string]')
     }
@@ -1368,12 +1460,17 @@ function Get-RelClosePlan {
     }
 
     foreach ($item in $scope.Items) {
-        $life = Get-RelLifecycle $item.RawStatus
-        if ($life -ceq 'R') {
+        $life = Get-RelItemLife $item
+        if ($life -ceq 'H') {
+            $plan.Held.Add($item)
+        } elseif ($life -ceq 'R' -or $life -ceq 'N') {
+            # Evidence stays empty when nothing ships.
+            $evidence = ''
+            if ($life -ceq 'R') { $evidence = Format-RelEvidence $plan.Version $plan.Date $plan.Tag $item.RawStatus }
             $plan.Advances.Add([pscustomobject]@{
                 Id = $item.Id; Module = $item.Module; File = $item.File; From = $item.RawStatus
                 To = ('Complete: ' + $plan.Date)
-                Evidence = (Format-RelEvidence $plan.Version $plan.Date $plan.Tag $item.RawStatus)
+                Evidence = $evidence
             })
         } elseif ($life -ceq 'C') {
             $plan.Skips.Add([pscustomobject]@{ Id = $item.Id; Reason = 'already Complete' })
@@ -1385,7 +1482,7 @@ function Get-RelClosePlan {
     }
 
     # A module row only advances when this closeout advanced items in it *and*
-    # every item in it is now terminal. Touched files in ordinal order.
+    # no item in it is unfinished. Touched files in ordinal order.
     $touchedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach ($a in $plan.Advances) { [void]$touchedSet.Add($a.File) }
     $touched = New-Object 'string[]' $touchedSet.Count
@@ -1397,12 +1494,12 @@ function Get-RelClosePlan {
         $allTerminal = $true
         foreach ($it in (Get-RelItemsIn $tree $file)) {
             if ($advanced.Contains($it.Id)) { continue }
-            if ((Get-RelLifecycle $it.RawStatus) -cne 'C') { $allTerminal = $false; break }
+            if ((Get-RelLifecycle $it.RawStatus) -cnotin @('C', 'X')) { $allTerminal = $false; break }
         }
         if (-not $allTerminal) { continue }
         $module = Find-RelModuleByFile $tree $file
         if ($null -eq $module) { continue }
-        if ((Get-RelLifecycle $module.RawStatus) -ceq 'C') { continue }
+        if ((Get-RelLifecycle $module.RawStatus) -cin @('C', 'X')) { continue }
         try { $moduleLines = Read-RelPlan $file } catch { continue }
         $cell = Get-RelModuleStatusCell $moduleLines
         if ($null -ne $cell) {
@@ -1412,7 +1509,7 @@ function Get-RelClosePlan {
         try { $indexLines = Read-RelPlan $module.IndexFile } catch { continue }
         $cell = Get-RelIndexStatusCell $indexLines $module.IndexFile $file
         if ($null -ne $cell) {
-            if ((Get-RelLifecycle $cell.Value) -cne 'C') {
+            if ((Get-RelLifecycle $cell.Value) -cnotin @('C', 'X')) {
                 $plan.Rows.Add([pscustomobject]@{ Kind = 'index'; Module = $module.Id; File = $module.IndexFile; Line = $cell.Line; Col = $cell.Col; From = $cell.Value; To = 'Complete' })
             }
         } else {
@@ -1431,7 +1528,7 @@ function Invoke-RelApplyClose {
     param($Plan)
     foreach ($a in $Plan.Advances) {
         Set-RelWorkItemStatus $a.File $a.Id $a.To
-        Set-RelItemField $a.File $a.Id 'Released' $a.Evidence
+        if ($a.Evidence.Length -gt 0) { Set-RelItemField $a.File $a.Id 'Released' $a.Evidence }
     }
     foreach ($row in $Plan.Rows) {
         try { $lines = Read-RelPlan $row.File } catch { throw ('cannot re-read ' + $row.File + ': ' + $_.Exception.Message) }
@@ -1691,28 +1788,36 @@ function Invoke-RelStatus {
     Write-RelOut ('Previous: ' + $prev + '   Tag: ' + (Format-RelDash $record.Tag))
 
     $scope = Get-RelScope $record $tree
-    $complete = 0; $releasable = 0; $open = 0
+    $complete = 0; $releasable = 0; $open = 0; $unshipped = 0; $closed = 0
+    $held = New-Object 'System.Collections.Generic.List[object]'
     $rows = New-Object 'System.Collections.Generic.List[object]'
     foreach ($file in $scope.Files) {
         $module = Find-RelModuleByFile $tree $file
         if ($null -eq $module) { continue }
-        $mc = 0; $mt = 0; $mr = 0
+        $mc = 0; $mt = 0; $mr = 0; $mn = 0; $mx = 0; $heldBefore = $held.Count
         foreach ($it in (Get-RelItemsIn $tree $file)) {
             $mt++
-            $life = Get-RelLifecycle $it.RawStatus
+            $life = Get-RelItemLife $it
             if ($life -ceq 'C') { $mc++; $complete++ }
+            elseif ($life -ceq 'H') { $held.Add($it) }
+            elseif ($life -ceq 'N') { $mn++; $unshipped++ }
+            elseif ($life -ceq 'X') { $mx++; $closed++ }
             elseif ($life -ceq 'R') { $mr++; $releasable++ }
             else { $open++ }
         }
-        if ($mr -gt 0) { $note = 'module: ' + (Format-RelDash $module.RawStatus) + ', ' + $mr + ' awaiting closeout' }
-        else { $note = 'module: ' + (Format-RelDash $module.RawStatus) }
+        $note = 'module: ' + (Format-RelDash $module.RawStatus)
+        if ($mr -gt 0) { $note += ', ' + $mr + ' awaiting closeout' }
+        $note += Format-RelExtraCounts ($held.Count - $heldBefore) $mn $mx
         $rows.Add([pscustomobject]@{ Id = $module.Id; Count = ([string]$mc + '/' + [string]$mt + ' complete'); Note = $note })
     }
     # Items named directly but outside any scoped module still count.
     foreach ($it in $scope.Items) {
         if ($scope.Files.Contains($it.File)) { continue }
-        $life = Get-RelLifecycle $it.RawStatus
-        if ($life -ceq 'C') { $complete++ } elseif ($life -ceq 'R') { $releasable++ } else { $open++ }
+        $life = Get-RelItemLife $it
+        if ($life -ceq 'H') { $held.Add($it) }
+        elseif ($life -ceq 'N') { $unshipped++ }
+        elseif ($life -ceq 'X') { $closed++ }
+        elseif ($life -ceq 'C') { $complete++ } elseif ($life -ceq 'R') { $releasable++ } else { $open++ }
     }
 
     Write-RelOut
@@ -1730,14 +1835,19 @@ function Invoke-RelStatus {
             Write-RelOut ('  ' + (Format-RelPad $r.Id $width) + '  ' + (Format-RelPad $r.Count $counts) + '  ' + $r.Note)
         }
     }
-    $total = $complete + $releasable + $open
+    $total = $complete + $releasable + $open + $held.Count + $unshipped + $closed
     Write-RelOut
-    Write-RelOut ('Work items: ' + $total + ' in scope ' + $script:RelEm + ' ' + $complete + ' Complete, ' + $releasable + ' awaiting closeout, ' + $open + ' open')
-    if ($releasable -gt 0) {
+    Write-RelOut ('Work items: ' + $total + ' in scope ' + $script:RelEm + ' ' + $complete + ' Complete, ' + $releasable + ' awaiting closeout, ' + $open + ' open' + (Format-RelExtraCounts $held.Count $unshipped $closed))
+    if ($releasable + $unshipped -gt 0) {
         Write-RelOut ('Run `aps release close ' + $record.Version + '` to preview the closeout.')
     }
     if ($scope.Unresolved.Count -gt 0) {
         Write-RelOut ('Unresolved: ' + [string]::Join(', ', $scope.Unresolved.ToArray()) + ' named but absent from the plan tree')
+    }
+    if ($held.Count -gt 0) {
+        Write-RelOut
+        Write-RelOut 'Held back from this release:'
+        Write-RelHeld $held
     }
     foreach ($w in $record.Warnings) { Write-RelWarning $w }
     foreach ($w in $scope.Warnings) { Write-RelWarning $w }
@@ -1804,20 +1914,26 @@ function Invoke-RelNotes {
 
     $groups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
     $undated = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    $held = New-Object 'System.Collections.Generic.List[string]'
     foreach ($file in $scope) {
         $module = Find-RelModuleByFile $tree $file
         if ($null -eq $module) { continue }
         $heading = (Get-RelModuleLabel $file) + ' (' + $module.Id + ')'
         foreach ($it in (Get-RelItemsIn $tree $file)) {
-            if ((Get-RelLifecycle $it.RawStatus) -cne 'C') { continue }
+            $heldLine = '- **' + $it.Id + ':** ' + $it.Title + ' ' + $script:RelEm + ' until: ' + $it.Until
+            $life = Get-RelItemLife $it
+            if ($life -ceq 'H') { $held.Add($heldLine); continue }
+            if ($life -cne 'C' -or $it.Intent -ceq 'never') { continue }
             $date = Get-RelFirstDate $it.RawStatus
             if ($date.Length -eq 0) {
+                if ($it.Intent -ceq 'hold') { $held.Add($heldLine); continue }
                 Add-RelGroupLine $undated $heading ('- **' + $it.Id + ':** ' + $it.Title)
                 continue
             }
             $days = ConvertTo-RelCivilDays $date
             if ($null -ne $days -and $null -ne $sinceDays -and $days -le $sinceDays) { continue }
             if ($null -ne $days -and $null -ne $untilDays -and $days -gt $untilDays) { continue }
+            if ($it.Intent -ceq 'hold') { $held.Add($heldLine); continue }
             Add-RelGroupLine $groups $heading ('- **' + $it.Id + ':** ' + $it.Title + ' (' + $date + ')')
         }
     }
@@ -1841,6 +1957,14 @@ function Invoke-RelNotes {
         Write-RelOut
         Write-RelOut '<!-- These items are Complete but carry no date, so they could not be filtered to this release window. -->'
         Write-RelGroups $undated '**' '**'
+    }
+    if ($held.Count -gt 0) {
+        $lines = $held.ToArray()
+        [Array]::Sort($lines, [StringComparer]::Ordinal)
+        Write-RelOut
+        Write-RelOut '### Held back (remove before publishing)'
+        Write-RelOut
+        foreach ($line in $lines) { Write-RelOut $line }
     }
 
     if (-not $scoped) {
@@ -1871,14 +1995,17 @@ function Invoke-RelClose {
 
     Write-RelOut
     if ($plan.Advances.Count -eq 0) {
-        Write-RelOut ('Advancing 0 work items ' + $script:RelEm + ' nothing is in a release state.')
+        $why = 'nothing is in a release state.'
+        if ($plan.Held.Count -gt 0) { $why = 'all merged work is held back.' }
+        Write-RelOut ('Advancing 0 work items ' + $script:RelEm + ' ' + $why)
     } else {
         Write-RelOut ('Advancing ' + $plan.Advances.Count + ' work item(s):')
         $width = 0
         foreach ($a in $plan.Advances) { $width = [Math]::Max($width, (Get-RelByteCount $a.Id)) }
         foreach ($a in $plan.Advances) {
             Write-RelOut ('  ' + (Format-RelPad $a.Id $width) + '  ' + $a.Module + '  ' + $a.From + ' -> ' + $a.To)
-            Write-RelOut ('    + - **Released:** ' + $a.Evidence)
+            if ($a.Evidence.Length -eq 0) { Write-RelOut '    nothing to ship, so no Released line' }
+            else { Write-RelOut ('    + - **Released:** ' + $a.Evidence) }
             Write-RelOut ('    in ' + $a.File)
         }
     }
@@ -1889,6 +2016,12 @@ function Invoke-RelClose {
         foreach ($row in $plan.Rows) {
             Write-RelOut ('  ' + (Format-RelPad $row.Kind 6) + ' ' + $row.Module + '  ' + $row.From + ' -> ' + $row.To + '  (' + $row.File + ')')
         }
+    }
+
+    if ($plan.Held.Count -gt 0) {
+        Write-RelOut
+        Write-RelOut ('Held back ' + $plan.Held.Count + ' work item(s) ' + $script:RelEm + ' status left as it is:')
+        Write-RelHeld $plan.Held
     }
 
     if ($plan.Skips.Count -gt 0) {

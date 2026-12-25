@@ -159,7 +159,8 @@ function backticked(text, out,   n, i, j, rest) {
   return n
 }
 function looks_like_sha(t) { return length(t) >= 7 && length(t) <= 40 && t ~ /^[0-9A-Fa-f]+$/ }
-# Release lifecycle bucket of a raw status: R(eleasable), C(omplete), O(pen).
+# Release lifecycle bucket of a raw status: R(eleasable), C(omplete), X (closed
+# without delivery), O(pen).
 function lifecycle(raw,   s, lower, k, st, c) {
   s = raw; sub(/^[^A-Za-z]+/, "", s)
   lower = tolower(s)
@@ -171,6 +172,7 @@ function lifecycle(raw,   s, lower, k, st, c) {
     }
   }
   if (starts(s, "Complete") || starts(s, "Done")) return "C"
+  if (starts(s, "Superseded") || starts(s, "Removed")) return "X"
   return "O"
 }
 # Markdown link targets ending in .aps.md, resolved against base.
@@ -455,9 +457,16 @@ END {
 '
 
 # One module plan (REL_F): "N<US>normalised path", "M<US>id<US>status", then
-# "I<US>id<US>title<US>raw status" per work item (continuation lines of a
+# "I<US>id<US>title<US>intent<US>until<US>raw status" per work item (continuation lines of a
 # multi-line status joined with RS).
-REL_AWK_TREE='
+REL_AWK_TREE="$ORCH_AWK_INTENT"'
+# What a held item is waiting for, for display.
+function hold_until() {
+  if (INTENT != "hold") return ""
+  if (HOLD_CONDITION != "") return HOLD_CONDITION
+  if (INTENT_KNOWN || INTENT_WORD == "") return "no condition given"
+  return "no condition given (\047" INTENT_WORD "\047 is not a known intent, so it counts as hold)"
+}
 function wi_id(line,   rest, colon, id, dash, prefix, digits) {
   if (!starts(line, "### ")) return ""
   rest = substr(line, 5)
@@ -573,7 +582,14 @@ END {
       break
     }
     if (raw == "") raw = header_suffix(L[i])
-    printf "I\037%s\037%s\037%s\n", id, wi_title(L[i]), raw
+    cn = 0
+    for (j = i + 1; j <= N; j++) {
+      if (MASK[j]) continue
+      if (starts(L[j], "## ") || starts(L[j], "### ")) break
+      IC[++cn] = L[j]
+    }
+    read_intent(IC, cn)
+    printf "I\037%s\037%s\037%s\037%s\037%s\n", id, wi_title(L[i]), INTENT, hold_until(), raw
   }
 }
 
@@ -786,7 +802,8 @@ rel_first_date() {
 }
 
 # Lifecycle bucket of a raw status → REL_LIFE: R (Merged / Released /
-# Shipped: awaiting closeout), C (Complete / Done) or O (anything else).
+# Shipped: awaiting closeout), C (Complete / Done), X (Superseded / Removed:
+# closed without delivery) or O (anything else).
 rel_lifecycle() {
   local s="$1" lower st c
   s="${s#"${s%%[A-Za-z]*}"}"
@@ -802,9 +819,45 @@ rel_lifecycle() {
   done
   if [[ "$s" == Complete* || "$s" == Done* ]]; then
     REL_LIFE=C
+  elif [[ "$s" == Superseded* || "$s" == Removed* ]]; then
+    REL_LIFE=X
   else
     REL_LIFE=O
   fi
+}
+
+# Lifecycle bucket of work item $1 → REL_LIFE, with its release intent applied to
+# merged work: H (held back) or N (closes out, but nothing ships) instead of R.
+rel_item_life() {
+  rel_lifecycle "${REL_I_STATUS[$1]}"
+  if [[ "$REL_LIFE" == R ]]; then
+    case "${REL_I_INTENT[$1]}" in
+      hold) REL_LIFE=H ;;
+      never) REL_LIFE=N ;;
+    esac
+  fi
+}
+
+# Print held items (item indexes as arguments), sorted by ID.
+rel_print_held() {
+  local i width=0
+  for i in "$@"; do
+    if ((${#REL_I_ID[i]} > width)); then width=${#REL_I_ID[i]}; fi
+  done
+  while IFS=$'\037' read -r _ i; do
+    printf '  '
+    rel_pad "${REL_I_ID[i]}" "$width"
+    printf '  %s\n    until: %s\n' "${REL_I_TITLE[i]}" "${REL_I_UNTIL[i]}"
+  done < <(for i in "$@"; do printf '%s\037%s\n' "${REL_I_ID[i]}" "$i"; done | sort -s -t $'\037' -k1,1)
+}
+
+# Counts that appear only when there is something to count. REPLY = suffix.
+# Usage: rel_extra_counts held nothing-to-ship closed
+rel_extra_counts() {
+  REPLY=""
+  if (($1 > 0)); then REPLY+=", $1 held"; fi
+  if (($2 > 0)); then REPLY+=", $2 with nothing to ship"; fi
+  if (($3 > 0)); then REPLY+=", $3 closed without delivery"; fi
 }
 
 # A record Status that means the cut is out the door.
@@ -990,10 +1043,11 @@ rel_parse_record() {
 # Load every module file and work item under every federated root (the same
 # roots as aps next), keeping raw status text.
 rel_load_tree() {
-  local plans="$1" root index index_file moddir f out kind a b c norm mid mi ii
+  local plans="$1" root index index_file moddir f out kind a b c intent until norm mid mi ii
   local -a roots=()
   REL_M_FILE=(); REL_M_ID=(); REL_M_INDEX=(); REL_M_STATUS=()
   REL_I_ID=(); REL_I_TITLE=(); REL_I_FILE=(); REL_I_STATUS=(); REL_I_MOD=()
+  REL_I_INTENT=(); REL_I_UNTIL=()
   REL_M_BY_FILE=(); REL_FILE_ITEMS=(); REL_ITEM_BY_ID=(); REL_PREFIXES=()
   while IFS= read -r root; do
     if [[ -n "$root" ]]; then roots+=("$root"); fi
@@ -1012,7 +1066,7 @@ rel_load_tree() {
       out=$(REL_F="$f" rel_awk "$REL_AWK_TREE" "$f")
       norm=""
       mi=${#REL_M_FILE[@]}
-      while IFS=$'\037' read -r kind a b c; do
+      while IFS=$'\037' read -r kind a b intent until c; do
         case "$kind" in
           N) norm="$a" ;;
           M)
@@ -1036,6 +1090,8 @@ rel_load_tree() {
             REL_I_TITLE+=("$b")
             REL_I_FILE+=("$norm")
             REL_I_STATUS+=("${c//$'\036'/$'\n'}")
+            REL_I_INTENT+=("$intent")
+            REL_I_UNTIL+=("$until")
             REL_I_MOD+=("${REL_M_ID[mi]}")
             REL_FILE_ITEMS["$norm"]+="$ii "
             if [[ -z "${REL_ITEM_BY_ID[$a]+x}" ]]; then REL_ITEM_BY_ID["$a"]=$ii; fi
@@ -1124,6 +1180,10 @@ rel_build_scope() {
       if [[ -z "${seen[$id]+x}" ]]; then
         seen["$id"]=1
         SCOPE_ITEMS+=("${REL_ITEM_BY_ID[$id]}")
+      fi
+      rel_item_life "${REL_ITEM_BY_ID[$id]}"
+      if [[ "$REL_LIFE" == H ]]; then
+        SCOPE_WARNINGS+=("the record says $id ships, but its release intent holds it back")
       fi
     else
       SCOPE_UNRESOLVED+=("$id")
@@ -1334,7 +1394,8 @@ cmd_release_new() {
 
 cmd_release_status() {
   local plan_root="$1" version="$2" path file mi i n
-  local complete=0 releasable=0 open=0 width=0 counts=0
+  local complete=0 releasable=0 open=0 unshipped=0 closed=0 width=0 counts=0
+  local -a held=()
   local -a row_id=() row_count=() row_note=()
   rel_check_plans "$plan_root" || return 1
   if [[ -n "$version" ]]; then
@@ -1373,11 +1434,14 @@ cmd_release_status() {
   for file in "${SCOPE_FILES[@]}"; do
     [[ -n "${REL_M_BY_FILE[$file]+x}" ]] || continue
     mi="${REL_M_BY_FILE[$file]}"
-    local mc=0 mt=0 mr=0
+    local mc=0 mt=0 mr=0 mn=0 mx=0 held_before=${#held[@]} note
     for i in ${REL_FILE_ITEMS[$file]:-}; do
       mt=$((mt + 1))
-      rel_lifecycle "${REL_I_STATUS[i]}"
+      rel_item_life "$i"
       case "$REL_LIFE" in
+        H) held+=("$i") ;;
+        N) mn=$((mn + 1)); unshipped=$((unshipped + 1)) ;;
+        X) mx=$((mx + 1)); closed=$((closed + 1)) ;;
         C) mc=$((mc + 1)); complete=$((complete + 1)) ;;
         R) mr=$((mr + 1)); releasable=$((releasable + 1)) ;;
         *) open=$((open + 1)) ;;
@@ -1385,17 +1449,19 @@ cmd_release_status() {
     done
     row_id+=("${REL_M_ID[mi]}")
     row_count+=("$mc/$mt complete")
-    if ((mr > 0)); then
-      row_note+=("module: $(rel_dash "${REL_M_STATUS[mi]}"), $mr awaiting closeout")
-    else
-      row_note+=("module: $(rel_dash "${REL_M_STATUS[mi]}")")
-    fi
+    note="module: $(rel_dash "${REL_M_STATUS[mi]}")"
+    if ((mr > 0)); then note+=", $mr awaiting closeout"; fi
+    rel_extra_counts "$((${#held[@]} - held_before))" "$mn" "$mx"
+    row_note+=("$note$REPLY")
   done
   # Items named directly but outside any scoped module still count.
   for i in "${SCOPE_ITEMS[@]}"; do
     if rel_in_scope_files "${REL_I_FILE[i]}"; then continue; fi
-    rel_lifecycle "${REL_I_STATUS[i]}"
+    rel_item_life "$i"
     case "$REL_LIFE" in
+      H) held+=("$i") ;;
+      N) unshipped=$((unshipped + 1)) ;;
+      X) closed=$((closed + 1)) ;;
       C) complete=$((complete + 1)) ;;
       R) releasable=$((releasable + 1)) ;;
       *) open=$((open + 1)) ;;
@@ -1421,9 +1487,10 @@ cmd_release_status() {
     done
   fi
   printf '\n'
-  printf 'Work items: %d in scope — %d Complete, %d awaiting closeout, %d open\n' \
-    "$((complete + releasable + open))" "$complete" "$releasable" "$open"
-  if ((releasable > 0)); then
+  rel_extra_counts "${#held[@]}" "$unshipped" "$closed"
+  printf 'Work items: %d in scope — %d Complete, %d awaiting closeout, %d open%s\n' \
+    "$((complete + releasable + open + ${#held[@]} + unshipped + closed))" "$complete" "$releasable" "$open" "$REPLY"
+  if ((releasable + unshipped > 0)); then
     printf 'Run `aps release close %s` to preview the closeout.\n' "$REC_VERSION"
   fi
   if ((${#SCOPE_UNRESOLVED[@]} > 0)); then
@@ -1432,6 +1499,10 @@ cmd_release_status() {
       joined+="${joined:+, }$id"
     done
     printf 'Unresolved: %s named but absent from the plan tree\n' "$joined"
+  fi
+  if ((${#held[@]} > 0)); then
+    printf '\nHeld back from this release:\n'
+    rel_print_held "${held[@]}"
   fi
   local w
   for w in "${REC_WARNINGS[@]}" "${SCOPE_WARNINGS[@]}"; do
@@ -1445,7 +1516,8 @@ cmd_release_status() {
 cmd_release_notes() {
   local plan_root="$1" version="$2" path since="" since_days="" until_days="" prev_path
   local scoped=true file mi heading i date days label line
-  local -a scope=() dated=() undated=()
+  local -a scope=() dated=() undated=() held=()
+  local held_line
   rel_check_plans "$plan_root" || return 1
   version=$(rel_normalize_version "$version")
   path=$(rel_join "$(rel_join "$plan_root" "releases")" "v$version.md")
@@ -1491,17 +1563,21 @@ cmd_release_notes() {
     rel_module_label "$file"
     heading="$REPLY (${REL_M_ID[mi]})"
     for i in ${REL_FILE_ITEMS[$file]:-}; do
-      rel_lifecycle "${REL_I_STATUS[i]}"
-      [[ "$REL_LIFE" == C ]] || continue
+      held_line="- **${REL_I_ID[i]}:** ${REL_I_TITLE[i]} — until: ${REL_I_UNTIL[i]}"
+      rel_item_life "$i"
+      if [[ "$REL_LIFE" == H ]]; then held+=("$held_line"); fi
+      [[ "$REL_LIFE" == C && "${REL_I_INTENT[i]}" != never ]] || continue
       rel_first_date "${REL_I_STATUS[i]}"
       date="$REPLY"
       if [[ -z "$date" ]]; then
+        if [[ "${REL_I_INTENT[i]}" == hold ]]; then held+=("$held_line"); continue; fi
         undated+=("$heading"$'\037'"- **${REL_I_ID[i]}:** ${REL_I_TITLE[i]}")
         continue
       fi
       rel_civil_days "$date"; days="$REPLY"
       if [[ -n "$since_days" ]] && ((days <= since_days)); then continue; fi
       if [[ -n "$until_days" ]] && ((days > until_days)); then continue; fi
+      if [[ "${REL_I_INTENT[i]}" == hold ]]; then held+=("$held_line"); continue; fi
       dated+=("$heading"$'\037'"- **${REL_I_ID[i]}:** ${REL_I_TITLE[i]} ($date)")
     done
   done
@@ -1546,6 +1622,11 @@ cmd_release_notes() {
     done < <(printf '%s\n' "${undated[@]}" | sort)
   fi
 
+  if ((${#held[@]} > 0)); then
+    printf '\n### Held back (remove before publishing)\n\n'
+    printf '%s\n' "${held[@]}" | sort
+  fi
+
   if [[ "$scoped" == false ]]; then
     rel_warning "this record names no module plans, so notes cover the whole plan tree; $REL_NO_SCOPE_HINT"
   fi
@@ -1572,7 +1653,7 @@ rel_evidence_line() {
 rel_plan_close() {
   local plans="$1" version="$2" tag_override="$3" has_tag="$4" date_override="$5" has_date="$6"
   local path i file idx kind module line col from mi all_terminal
-  PLAN_ERR=""; PLAN_ADVANCES=(); PLAN_ROWS=(); PLAN_SKIPS=(); PLAN_WARNINGS=()
+  PLAN_ERR=""; PLAN_ADVANCES=(); PLAN_ROWS=(); PLAN_SKIPS=(); PLAN_WARNINGS=(); PLAN_HELD=()
   version=$(rel_normalize_version "$version")
   path=$(rel_join "$(rel_join "$plans" "releases")" "v$version.md")
   if [[ ! -f "$path" ]]; then
@@ -1619,9 +1700,10 @@ rel_plan_close() {
   local -a adv=() skp=()
   PLAN_SKIP_REASON=(); PLAN_ADVANCED=()
   for i in "${SCOPE_ITEMS[@]}"; do
-    rel_lifecycle "${REL_I_STATUS[i]}"
+    rel_item_life "$i"
     case "$REL_LIFE" in
-      R)
+      H) PLAN_HELD+=("$i") ;;
+      R|N)
         adv+=("${REL_I_ID[i]}"$'\037'"$i")
         PLAN_ADVANCED["${REL_I_FILE[i]}"$'\037'"${REL_I_ID[i]}"]=1
         ;;
@@ -1637,7 +1719,7 @@ rel_plan_close() {
   done
 
   # A module row only advances when this closeout advanced items in it *and*
-  # every item in it is now terminal. Touched files in sorted order.
+  # no item in it is unfinished. Touched files in sorted order.
   local -a touched=()
   if ((${#adv[@]} > 0)); then
     local entry
@@ -1650,13 +1732,13 @@ rel_plan_close() {
     for idx in ${REL_FILE_ITEMS[$file]:-}; do
       if [[ -n "${PLAN_ADVANCED["$file"$'\037'"${REL_I_ID[idx]}"]+x}" ]]; then continue; fi
       rel_lifecycle "${REL_I_STATUS[idx]}"
-      if [[ "$REL_LIFE" != C ]]; then all_terminal=false; break; fi
+      if [[ "$REL_LIFE" != [CX] ]]; then all_terminal=false; break; fi
     done
     [[ "$all_terminal" == true ]] || continue
     [[ -n "${REL_M_BY_FILE[$file]+x}" ]] || continue
     mi="${REL_M_BY_FILE[$file]}"
     rel_lifecycle "${REL_M_STATUS[mi]}"
-    [[ "$REL_LIFE" != C ]] || continue
+    [[ "$REL_LIFE" != [CX] ]] || continue
     [[ -r "$file" ]] || continue
     local cellout
     cellout=$(rel_awk "$REL_AWK_MODCELL" "$file")
@@ -1670,7 +1752,7 @@ rel_plan_close() {
     if [[ -n "$cellout" ]]; then
       IFS=$'\037' read -r line col from <<< "$cellout"
       rel_lifecycle "$from"
-      if [[ "$REL_LIFE" != C ]]; then
+      if [[ "$REL_LIFE" != [CX] ]]; then
         PLAN_ROWS+=("index"$'\037'"${REL_M_ID[mi]}"$'\037'"$index_file"$'\037'"$line"$'\037'"$col"$'\037'"$from")
       fi
     else
@@ -1758,7 +1840,9 @@ rel_apply_close() {
     fi
     cat "$scratch" > "$file"
     rm -f "$scratch"
-    rel_set_item_field "$file" "$id" "Released" "$evidence" || return 1
+    if [[ "${REL_I_INTENT[i]}" != never ]]; then
+      rel_set_item_field "$file" "$id" "Released" "$evidence" || return 1
+    fi
   done
   for row in "${PLAN_ROWS[@]}"; do
     IFS=$'\037' read -r kind module rfile line col from <<< "$row"
@@ -1811,7 +1895,11 @@ cmd_release_close() {
   printf '\n'
   n=${#PLAN_ADVANCES[@]}
   if ((n == 0)); then
-    printf 'Advancing 0 work items — nothing is in a release state.\n'
+    if ((${#PLAN_HELD[@]} > 0)); then
+      printf 'Advancing 0 work items — all merged work is held back.\n'
+    else
+      printf 'Advancing 0 work items — nothing is in a release state.\n'
+    fi
   else
     printf 'Advancing %d work item(s):\n' "$n"
     for i in "${PLAN_ADVANCES[@]}"; do
@@ -1822,7 +1910,11 @@ cmd_release_close() {
       printf '  '
       rel_pad "${REL_I_ID[i]}" "$width"
       printf '  %s  %s -> %s\n' "${REL_I_MOD[i]}" "${REL_I_STATUS[i]}" "Complete: $PLAN_DATE"
-      printf '    + - **Released:** %s\n' "$REPLY"
+      if [[ "${REL_I_INTENT[i]}" == never ]]; then
+        printf '    nothing to ship, so no Released line\n'
+      else
+        printf '    + - **Released:** %s\n' "$REPLY"
+      fi
       printf '    in %s\n' "${REL_I_FILE[i]}"
     done
   fi
@@ -1835,6 +1927,11 @@ cmd_release_close() {
       rel_pad "$kind" 6
       printf ' %s  %s -> Complete  (%s)\n' "$module" "$from" "$file"
     done
+  fi
+
+  if ((${#PLAN_HELD[@]} > 0)); then
+    printf '\nHeld back %d work item(s) — status left as it is:\n' "${#PLAN_HELD[@]}"
+    rel_print_held "${PLAN_HELD[@]}"
   fi
 
   if ((${#PLAN_SKIPS[@]} > 0)); then
