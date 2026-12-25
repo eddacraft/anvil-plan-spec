@@ -176,6 +176,22 @@ can add two triage fields to its items. Other modules do not need them:
 These are suggestions. `aps lint` does not check the values, and `aps next` does
 not order by them.
 
+### Cross-Module Callouts
+
+To point at related work in another module, add one of these optional callouts to
+an item, or to a module's `## Notes`:
+
+- **Coordinates with:** Work to keep in step with, though neither waits for the
+  other
+- **Supersedes:** Earlier work that this replaces
+- **Superseded by:** Later work that replaces this
+
+They are prose for readers. Tools ignore them, so they never block an item or
+satisfy a dependency: use `Dependencies:` for work that must finish first, and set
+the item's status to `Superseded` to close it. When the work closes, sweep the
+callouts that name it, in both modules, and update or remove any that no longer
+help.
+
 ### Promotion to Ready
 
 `Ready` authorises execution, so a person decides when a `Draft` item gets

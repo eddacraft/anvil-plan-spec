@@ -784,7 +784,7 @@ is promoted back to the relevant module.
 
 ### CIB-023: Document cross-module callout conventions
 
-- **Status:** Ready
+- **Status:** Complete: 2026-12-25
 - **Promoted:** auto 2026-12-25
 - **Intent:** Give authors one documented way to point from an item or module
   to related work in another module.
@@ -796,6 +796,8 @@ is promoted back to the relevant module.
 - **Identified From:** anvil-001 survey 2026-12-21: 137 uses of
   `Coordinates with:`. This module's intake rules already rely on
   `Superseded by:` without it being defined anywhere.
+- **Results:** Described in `aps-rules.md`, which also separates the
+  `Superseded by:` callout from the `Superseded` status (CIB-017).
 - **Files:** `scaffold/plans/aps-rules.md`
 - **Confidence:** medium
 - **Dependencies:** none
@@ -803,7 +805,7 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 22/23 work items Complete
+- **Progress:** 23/23 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -832,6 +834,7 @@ is promoted back to the relevant module.
   CIB-019 (lift conditions on blocked items, and W026) completed on 2026-12-25.
   CIB-020 (lint checks stated progress counts, W027) completed on 2026-12-25.
   CIB-022 (triage fields for standing intake modules) completed on 2026-12-25.
+  CIB-023 (cross-module callouts) completed on 2026-12-25.
 
 ## Decisions
 
