@@ -221,4 +221,32 @@ output=$("$APS" complete MRG-003 --merged --plans "$MERGED_PLANS" 2>&1)
 assert_contains "$output" "MRG-003 is already Complete (no change)"
 assert_file_contains "$MERGED_FILE" "- **Status:** Complete: $today"
 
+# --- finished items without a canonical Status field (CIB-016) ---
+
+cp -r "$ROOT/test/fixtures/terminal-suffix" "$WORK_DIR/terminal-suffix"
+SUFFIX_PLANS="$WORK_DIR/terminal-suffix/plans"
+
+output=$("$APS" graph --plans "$SUFFIX_PLANS")
+for expected in "SFX-001 [Complete]" "SFX-003 [Merged]" "SFX-005 [Complete]" \
+  "SFX-007 [Complete]" "SFX-009 [Complete]" "SFX-011 [Complete]" \
+  "SFX-013 [Complete]" "OPN-001 [In Progress]" "OPN-002 [Ready]" "OPN-003 [Ready]"; do
+  assert_contains "$output" "$expected"
+done
+
+# The finished item is skipped and its dependant is offered
+output=$("$APS" next suffix --plans "$SUFFIX_PLANS")
+assert_contains "$output" "SFX-002: Behind a Done suffix"
+
+if output=$("$APS" start SFX-003 --plans "$SUFFIX_PLANS" 2>&1); then
+  printf 'Expected start on an item with a Merged suffix to fail\n' >&2
+  exit 1
+fi
+assert_contains "$output" "SFX-003 is already Merged - cannot restart"
+
+# Every dependant is startable
+for id in 002 004 006 008 010 012 014; do
+  output=$("$APS" start "SFX-$id" --plans "$SUFFIX_PLANS")
+  assert_contains "$output" "Marked SFX-$id as In Progress"
+done
+
 printf 'orchestrate tests passed\n'

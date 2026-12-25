@@ -246,6 +246,51 @@ orch_normalize_status() {
   esac
 }
 
+# State named by the last "— Done" / "-- Merged …" style suffix of a header, or
+# nothing. Recognises the same suffixes as lint. Mirrors parser::header_state.
+orch_header_state() {
+  local LC_ALL=C
+  local rest="${1,,}" state="" em hyphens suffix
+
+  while [[ "$rest" == *"—"* || "$rest" == *"--"* ]]; do
+    em="${rest#*"—"}"
+    hyphens="${rest#*--}"
+    # The dash that comes first leaves the longer remainder.
+    if [[ "$rest" != *"—"* ]] || [[ "$rest" == *"--"* && ${#hyphens} -gt ${#em} ]]; then
+      rest="$hyphens"
+    else
+      rest="$em"
+    fi
+    suffix="${rest#"${rest%%[! ]*}"}"
+    if [[ "$suffix" =~ ^(complete|done|released|shipped|merged)([^a-z0-9_]|$) ]]; then
+      [[ "${BASH_REMATCH[1]}" == "merged" ]] && state="Merged" || state="Complete"
+    fi
+  done
+
+  [[ -z "$state" ]] || echo "$state"
+}
+
+# Status of a work item from its Status field and header. The field wins;
+# without one, the header suffix of a compacted item counts, then Ready.
+# Released and Shipped read as Complete. Mirrors parser::item_status.
+# Usage: orch_item_status "field" "header"
+orch_item_status() {
+  local field="$1" header="$2" state
+
+  if [[ -z "$field" ]]; then
+    state=$(orch_header_state "$header")
+    [[ -z "$state" && "$header" == *"Complete"* ]] && state="Complete"
+    echo "${state:-Ready}"
+    return
+  fi
+
+  if [[ "$field" =~ ^[^A-Za-z]*(Released|Shipped) ]]; then
+    echo "Complete"
+    return
+  fi
+  orch_normalize_status "$field" "Ready"
+}
+
 orch_item_matches_module() {
   local item_index="$1"
   local filter="$2"
@@ -423,11 +468,7 @@ orch_load_root_work_items() {
       content=$(orch_item_content "$file" "$line_num")
       status=$(orch_field_value "$content" "Status")
 
-      if [[ -z "$status" && "$header" == *"Complete"* ]]; then
-        status="Complete"
-      fi
-
-      status=$(orch_normalize_status "$status" "Ready")
+      status=$(orch_item_status "$status" "$header")
       deps=$(orch_field_value "$content" "Dependencies")
 
       ORCH_ITEM_IDS+=("$id")

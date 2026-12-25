@@ -723,6 +723,57 @@ pub fn normalize_status(raw: &str, fallback: &str) -> String {
     "Unknown".to_string()
 }
 
+/// Status of a work item (`orch_item_status`). The `Status:` field wins; without
+/// one, the header suffix of a compacted item counts, then `Ready`. `Released`
+/// and `Shipped` read as `Complete` here but not in [`normalize_status`], because
+/// `aps release` must still tell them apart.
+pub fn item_status(field: &str, header: &str) -> String {
+    if field.is_empty() {
+        return match header_state(header) {
+            Some(state) => state.to_string(),
+            None if header.contains("Complete") => "Complete".to_string(),
+            None => "Ready".to_string(),
+        };
+    }
+    let letters = field.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
+    if letters.starts_with("Released") || letters.starts_with("Shipped") {
+        return "Complete".to_string();
+    }
+    normalize_status(field, "Ready")
+}
+
+/// State named by the last `— Done` / `-- Merged …` style suffix of a header
+/// (`orch_header_state`). Recognises the same suffixes as lint.
+fn header_state(header: &str) -> Option<&'static str> {
+    const STATES: &[(&str, &str)] = &[
+        ("complete", "Complete"),
+        ("done", "Complete"),
+        ("released", "Complete"),
+        ("shipped", "Complete"),
+        ("merged", "Merged"),
+    ];
+    let lower = header.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    let mut state = None;
+    loop {
+        let (at, dash) = match (rest.find('—'), rest.find("--")) {
+            (Some(em), Some(hyphens)) if hyphens < em => (hyphens, 2),
+            (Some(em), _) => (em, '—'.len_utf8()),
+            (None, Some(hyphens)) => (hyphens, 2),
+            (None, None) => return state,
+        };
+        rest = &rest[at + dash..];
+        let suffix = rest.trim_start_matches(' ');
+        for (word, canonical) in STATES {
+            if suffix.strip_prefix(word).is_some_and(|after| {
+                !after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+            }) {
+                state = Some(*canonical);
+            }
+        }
+    }
+}
+
 /// True when a dependency token names a work item (`^[A-Z]+-[0-9]+$`).
 pub fn is_item_token(token: &str) -> bool {
     let Some(dash) = token.find('-') else {
@@ -1093,6 +1144,30 @@ mod tests {
         assert_eq!(normalize_status("In Progress", "Ready"), "In Progress");
         assert_eq!(normalize_status("", "Draft"), "Draft");
         assert_eq!(normalize_status("Shipped", "Ready"), "Unknown");
+    }
+
+    #[test]
+    fn item_status_reads_released_and_header_suffixes() {
+        for (field, header, expected) in [
+            ("Released/Shipped via v1.0", "### A-001: T", "Complete"),
+            ("Shipped", "### A-001: T", "Complete"),
+            ("In Progress", "### A-001: T — Merged", "In Progress"),
+            ("", "### A-001: T — Done", "Complete"),
+            ("", "### A-001: T — Merged 2026-12-01 via PR #9", "Merged"),
+            ("", "### A-001: T — Released", "Complete"),
+            ("", "### A-001: T -- shipped in v1.0", "Complete"),
+            (
+                "",
+                "### A-001: T — Merged 2026-12-01 — Released",
+                "Complete",
+            ),
+            ("", "### A-001: T ✅ Complete", "Complete"),
+            ("", "### A-001: Merged cells", "Ready"),
+            ("", "### A-001: Exports — Releasedate", "Ready"),
+            ("", "### A-001: T", "Ready"),
+        ] {
+            assert_eq!(item_status(field, header), expected, "{field:?} {header}");
+        }
     }
 
     #[test]

@@ -128,8 +128,10 @@ advances to `Complete` with a plain `aps complete` or at release closeout
 `Merged: YYYY-MM-DD` (evidence such as `via PR #N` may follow). Teams that do
 not track merges separately never need it.
 
-Terminal compaction may also use `Released` or `Shipped`; lint treats them
-(and `Merged`) like `Complete`/`Done` for required-field exemptions.
+Terminal compaction may also use `Released` or `Shipped`; tools treat them like
+`Complete`. A compacted item without a `Status:` field may carry its state as a
+header suffix instead, such as `— Done` or `— Merged YYYY-MM-DD via PR #N`. A
+`Status:` field always takes precedence over the header.
 
 Flow: `Draft` → `Ready` → `In Progress` → (`Merged` →) `Complete`. Only
 `aps promote`, `aps start`, and `aps complete` change status; edit manually to

@@ -596,7 +596,7 @@ is promoted back to the relevant module.
 
 ### CIB-016: Read terminal header suffixes in orchestration
 
-- **Status:** Ready
+- **Status:** In Progress
 - **Promoted:** auto 2026-12-25
 - **Intent:** Make `aps next` / `start` / `graph` read a compacted item's
   header suffix the way lint and `aps release` already do.
@@ -613,7 +613,11 @@ is promoted back to the relevant module.
   `Complete`, so `### X-001: Title — Merged 2026-12-01 via PR #9` reads as
   Ready. Pre-existing for `— Done` too; lint's `header_terminal_suffix`
   already recognises all five words.
-- **Files:** `cli/src/next.rs`, `lib/orchestrate.sh`
+- **Results:** Rust and bash read all four suffixes and `Released` / `Shipped`
+  through one shared rule, matching lint's suffix pattern. `aps complete` advances
+  an item with only a `— Merged` suffix by adding a `Status:` line, and
+  `aps audit` now verifies these items. Covered by the `terminal-suffix` fixture.
+- **Files:** `cli/src/{parser,next}.rs`, `lib/orchestrate.sh`
 - **Confidence:** medium
 - **Dependencies:** CIB-014
 - **Notes:** `Released` / `Shipped` count as `Complete` for dependencies

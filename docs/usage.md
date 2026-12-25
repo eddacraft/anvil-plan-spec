@@ -201,7 +201,10 @@ it like a `Complete` item. `aps complete <ID> --merged` sets it; a plain
 it entirely.
 
 Lint also treats `Merged`, `Released`, and `Shipped` as terminal completion
-states (see work-item compaction). Orchestration maps `Done` to `Complete` for
+states (see work-item compaction). Orchestration reads a work item's `Released` or
+`Shipped` status as `Complete`, so `aps audit` verifies those items too. An item
+with no `Status:` field takes its state from a header suffix such as `— Done` or
+`— Merged 2026-12-01 via PR #9`. Orchestration maps `Done` to `Complete` for
 dependency checks; `Proposed` maps to `Draft` (module not actionable until
 `Ready`).
 
