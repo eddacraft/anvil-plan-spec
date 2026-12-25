@@ -662,7 +662,7 @@ is promoted back to the relevant module.
 
 ### CIB-018: Audit Ready items whose Files no longer exist
 
-- **Status:** Ready
+- **Status:** Complete: 2026-12-25
 - **Promoted:** auto 2026-12-25
 - **Intent:** Catch Ready work items that have gone stale because the files
   they name were moved or deleted.
@@ -677,6 +677,10 @@ is promoted back to the relevant module.
 - **Identified From:** anvil-001 survey 2026-12-21:
   `scripts/aps/currency-check.mjs` runs this check over its Ready CIB and
   PRODUCT items as an advisory gate with a baseline file.
+- **Results:** New advisory finding A005 in Rust and bash. It never fails the audit
+  on its own (D-012). `[` is literal in a path, because route file names use it.
+  The check is skipped outside a git repository. Covered by
+  `test/audit-files.sh`. Found ISS-037 on the way.
 - **Files:** `cli/src/audit.rs`, `lib/audit.sh`, `docs/usage.md`
 - **Confidence:** medium
 - **Dependencies:** none
@@ -790,7 +794,7 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 18/23 work items Complete
+- **Progress:** 19/23 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -814,6 +818,8 @@ is promoted back to the relevant module.
   2026-12-25 (PROMO-005). CIB-016 (finished items recognised by header suffix,
   `Released`, or `Shipped`) completed on 2026-12-25.
   CIB-017 (optional `Superseded` state and W025) completed on 2026-12-25.
+  CIB-018 (`aps audit` reports Ready items whose files are gone) completed on
+  2026-12-25.
 
 ## Decisions
 

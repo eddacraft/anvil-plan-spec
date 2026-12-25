@@ -147,7 +147,8 @@ reset or block.
 - **Scope/Non-scope:** What will and won't change
 - **Dependencies:** Other work item IDs that must complete first
 - **Confidence:** low/medium/high
-- **Files:** Best-effort list (not exhaustive)
+- **Files:** Best-effort list (not exhaustive). Write `(new)` after a path the
+  item will create; `aps audit` reports other paths that git does not track (A005)
 - **Model:** AI model that should execute the item (e.g. `claude-opus-5`) —
   optional but preferred; inherits the module table's `Model` column
 - **Reasoning:** `low | medium | high | max` — optional but preferred; inherits

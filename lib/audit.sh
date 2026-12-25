@@ -10,6 +10,8 @@
 #   A003  stale        Ready item in a module with no recent Last reviewed
 #   A004  broken-link  Index module link pointing to a non-existent file, or
 #         outside-root an absolute/`..` target outside the plan root (ISS-002)
+#   A005  missing-files  Ready item whose Files match nothing git tracks.
+#         Advisory: it never fails the audit on its own (CIB-018)
 #
 # Complete items without a runnable Validation command report PARTIAL —
 # they are not failures, but their completion cannot be machine-verified.
@@ -28,6 +30,8 @@ audit_reset_state() {
   AUDIT_MODULES=()
   AUDIT_DETAILS=()
   AUDIT_VERIFICATIONS=()
+  AUDIT_TRACKED=()
+  AUDIT_PREFIX=()
 }
 
 audit_add_finding() {
@@ -199,6 +203,225 @@ audit_ready_item() {
   fi
 }
 
+# Most paths one brace list may expand to before its entry is ignored.
+AUDIT_MAX_EXPANSION=256
+AUDIT_EXPANDED=()
+
+# Expand every {a,b} list in a path into AUDIT_EXPANDED, as a shell would.
+# Returns 1 when there are too many results. Mirrors audit::expand_braces.
+audit_expand_braces() {
+  local path="$1" open at depth c start end
+  local -a commas
+
+  for ((open = 0; open < ${#path}; open++)); do
+    [[ "${path:open:1}" == "{" ]] || continue
+    depth=0
+    commas=()
+    for ((at = open; at < ${#path}; at++)); do
+      c="${path:at:1}"
+      case "$c" in
+        "{") depth=$((depth + 1)) ;;
+        "}") depth=$((depth - 1)) ;;
+        ",") [[ $depth -ne 1 ]] || commas+=("$at") ;;
+      esac
+      [[ $depth -eq 0 ]] || continue
+      [[ ${#commas[@]} -gt 0 ]] || break
+      start=$((open + 1))
+      for end in "${commas[@]}" "$at"; do
+        audit_expand_braces "${path:0:open}${path:start:end-start}${path:at+1}" || return 1
+        start=$((end + 1))
+      done
+      return 0
+    done
+  done
+  AUDIT_EXPANDED+=("$path")
+  [[ ${#AUDIT_EXPANDED[@]} -le $AUDIT_MAX_EXPANSION ]]
+}
+
+# Print the text as a path inside the repository, or nothing when it does not
+# look like one. Mirrors audit::plain_path.
+audit_plain_path() {
+  local path
+  path=$(orch_trim "$1")
+  while [[ "$path" == *. ]]; do path="${path%.}"; done
+  path="${path#./}"
+  # `file.rs:12` names a line in the file.
+  [[ "$path" =~ ^(.*):[0-9]+$ ]] && path="${BASH_REMATCH[1]}"
+
+  [[ "$path" == */* || "$path" == *.* ]] || return 0
+  case "$path" in
+    /*|"~"*|"$"*|*[[:space:]]*|*"<"*|*">"*|*"…"*) return 0 ;;
+    *..*|*://*|*"]("*|*"()"*|[nN]/[aA]) return 0 ;;
+  esac
+  while [[ "$path" == */ ]]; do path="${path%/}"; done
+  printf '%s' "$path"
+}
+
+# Print the paths named by a Files value, one per line, with brace lists
+# expanded. Entries marked (new), prose, placeholders, and paths outside the
+# repository are left out. Mirrors audit::file_paths.
+audit_file_paths() {
+  local field="$1" text="" note="" c i tick=false braces=0 parens=0 is_new=false
+  local -a entries=() marks=()
+
+  # The newline at the end closes the last entry.
+  field+=$'\n'
+  for ((i = 0; i < ${#field}; i++)); do
+    c="${field:i:1}"
+    if ((parens > 0)); then
+      case "$c" in
+        "(") parens=$((parens + 1)) ;;
+        ")") parens=$((parens - 1)) ;;
+      esac
+      if ((parens == 0)); then
+        [[ "$note" != "new" ]] || is_new=true
+      else
+        note+="$c"
+      fi
+      # An unclosed note runs to the end, which still closes the entry.
+      ((i == ${#field} - 1)) || continue
+      c=$'\n'
+      tick=false
+      braces=0
+    fi
+    if [[ "$c" == "(" && "$tick" == false && "$text" =~ (^|[[:blank:]])$ ]]; then
+      parens=1
+      note=""
+    elif [[ "$c" == $'\n' && $i -eq $((${#field} - 1)) ]] ||
+      [[ ( "$c" == "," || "$c" == $'\n' ) && "$tick" == false && $braces -eq 0 ]]; then
+      text=$(orch_trim "$text")
+      if [[ -n "$text" ]]; then
+        entries+=("$text")
+        marks+=("$is_new")
+      elif [[ "$is_new" == true && ${#marks[@]} -gt 0 ]]; then
+        # A marker that wrapped onto its own line belongs to the entry before it.
+        marks[${#marks[@]}-1]=true
+      fi
+      text=""
+      is_new=false
+    elif [[ "$c" != $'\n' ]]; then
+      case "$c" in
+        '`')
+          [[ "$tick" == true ]] && tick=false || tick=true
+          braces=0
+          ;;
+        "{") braces=$((braces + 1)) ;;
+        "}") ((braces == 0)) || braces=$((braces - 1)) ;;
+      esac
+      text+="$c"
+    fi
+  done
+
+  local entry candidate path rest seen=$'\n' mark='`'
+  local -a candidates
+  for i in "${!entries[@]}"; do
+    [[ "${marks[$i]}" == false ]] || continue
+    entry="${entries[$i]}"
+    candidates=()
+    if [[ "$entry" == *"$mark"* ]]; then
+      # Code spans only; a span that never closes does not count.
+      rest="${entry#*"$mark"}"
+      while [[ "$rest" == *"$mark"* ]]; do
+        candidates+=("${rest%%"$mark"*}")
+        rest="${rest#*"$mark"}"
+        [[ "$rest" == *"$mark"* ]] || break
+        rest="${rest#*"$mark"}"
+      done
+    else
+      candidates=("$entry")
+    fi
+    for candidate in "${candidates[@]}"; do
+      path=$(audit_plain_path "$candidate")
+      [[ -n "$path" ]] || continue
+      AUDIT_EXPANDED=()
+      audit_expand_braces "$path" || continue
+      for path in "${AUDIT_EXPANDED[@]}"; do
+        # A brace that is not a list is a placeholder, such as {name}.
+        [[ "$path" != *[{}]* && "$seen" != *$'\n'"$path"$'\n'* ]] || continue
+        seen+="$path"$'\n'
+        printf '%s\n' "$path"
+      done
+    done
+  done
+}
+
+# Print a path pattern as an extended regular expression. * and ? stay within one
+# path component and ** crosses them; [ is literal, because it is common in route
+# file names. Mirrors audit::names_file.
+audit_path_regex() {
+  local path="$1" out="" i c
+  for ((i = 0; i < ${#path}; i++)); do
+    c="${path:i:1}"
+    case "$c" in
+      "*")
+        if [[ "${path:i:3}" == "**/" ]]; then
+          out+="(.*/)?"
+          i=$((i + 2))
+        elif [[ "${path:i:2}" == "**" ]]; then
+          out+=".*"
+          i=$((i + 1))
+        else
+          out+="[^/]*"
+        fi
+        ;;
+      "?") out+="[^/]" ;;
+      "."|"["|"]"|"("|")"|"+"|"^"|"$"|"|"|"{"|"}"|"\\") out+="\\$c" ;;
+      *) out+="$c" ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+
+# What git tracks in the repository around each plan root, and the path from the
+# repository root to the directory holding that plan root. The list is empty when
+# there is no repository, or nothing is tracked yet.
+declare -A AUDIT_TRACKED=() AUDIT_PREFIX=()
+
+# Usage: audit_load_tracked plan_root
+audit_load_tracked() {
+  local base top
+  [[ -z "${AUDIT_TRACKED["$1"]+x}" ]] || return 0
+  AUDIT_TRACKED["$1"]=""
+  base=$(dirname "$1")
+  top=$(git -C "$base" rev-parse --show-toplevel 2>/dev/null) || return 0
+  AUDIT_PREFIX["$1"]=$(git -C "$base" rev-parse --show-prefix 2>/dev/null) || return 0
+  AUDIT_TRACKED["$1"]=$(git -C "$top" -c core.quotePath=false ls-files --recurse-submodules 2>/dev/null) || true
+}
+
+# Audit one Ready item: report paths in Files that match nothing git tracks.
+# Mirrors audit::audit_ready_files.
+audit_ready_files() {
+  local i="$1"
+  local module="${ORCH_ITEM_MODULES[$i]}" file="${ORCH_ITEM_FILES[$i]}"
+
+  case "$(orch_module_status "$module" "${ORCH_ITEM_CHILDREN[$i]}")" in
+    Ready|"In Progress") ;;
+    *) return 0 ;;
+  esac
+
+  local content field paths
+  content=$(orch_item_content "$file" "${ORCH_ITEM_LINES[$i]}")
+  field=$(orch_field_value "$content" "Files")
+  [[ -n "$field" ]] || return 0
+  paths=$(audit_file_paths "$field")
+  [[ -n "$paths" ]] || return 0
+
+  local root="${file%/modules/*}" prefix path missing=""
+  audit_load_tracked "$root"
+  [[ -n "${AUDIT_TRACKED["$root"]}" ]] || return 0
+  prefix=$(audit_path_regex "${AUDIT_PREFIX["$root"]}")
+
+  while IFS= read -r path; do
+    # Paths may be relative to the plan root's parent or to the repository root.
+    grep -qE -e "^($prefix)?$(audit_path_regex "$path")(/|$)" <<<"${AUDIT_TRACKED["$root"]}" \
+      || missing+="${missing:+, }$path"
+  done <<<"$paths"
+
+  if [[ -n "$missing" ]]; then
+    audit_add_finding "A005" "${ORCH_ITEM_IDS[$i]}" "$module" "missing-files: not tracked by git: $missing"
+  fi
+}
+
 # Audit index links (same contract as lint W019)
 audit_index_links() {
   local plan_root="$1"
@@ -353,6 +576,8 @@ Checks:
   A003  Ready items in modules with no recent Last reviewed (stale)
   A004  Index module links pointing to non-existent files (broken-link) or
         outside the plan root (outside-root)
+  A005  Ready items whose Files match nothing git tracks (missing-files);
+        advisory. Write (new) after a path the item will create
 
 Arguments:
   module    Optional module ID or file name to scope the audit
@@ -373,8 +598,8 @@ Note: by default the audit EXECUTES backtick Validation commands found in
 Complete work items. Only run it on plans you trust.
 
 Exit codes:
-  0    No findings
-  1    One or more findings
+  0    No findings, or only advisory ones (A005)
+  1    One or more other findings
 EOF
         return 0
         ;;
@@ -442,6 +667,7 @@ EOF
         ;;
       Ready)
         audit_ready_item "$i" "$stale_days"
+        audit_ready_files "$i"
         ((audited++)) || true
         ;;
     esac
@@ -463,6 +689,10 @@ EOF
     audit_print_text "$audited"
   fi
 
-  [[ ${#AUDIT_CODES[@]} -gt 0 ]] && return 1
+  # A005 is advisory: it never fails the audit on its own.
+  local code
+  for code in "${AUDIT_CODES[@]}"; do
+    [[ "$code" == "A005" ]] || return 1
+  done
   return 0
 }

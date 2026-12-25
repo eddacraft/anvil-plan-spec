@@ -715,6 +715,25 @@ full stop, means no dependencies in Rust and bash.
 
 ---
 
+### ISS-037: Audit misses Draft items whose files are in backticks
+
+| Field      | Value               |
+| ---------- | ------------------- |
+| Status     | Open                |
+| Severity   | Low                 |
+| Discovered | 2026-12-25          |
+| Module     | DOGFOOD             |
+
+**Context:** `aps audit` A002 splits `Files:` on commas and looks for each piece
+on disk as written. A path in backticks, or a brace list, never exists under that
+name. Found while building A005 (CIB-018), which reads both.
+
+**Impact:** A Draft item whose files already exist is not reported when its paths
+are in backticks, which is how this repo and the examples write them. Reading
+them the way A005 does would add findings to existing plans.
+
+---
+
 ### ISS-036: Release closeout leaves a module open over a superseded item
 
 | Field      | Value               |

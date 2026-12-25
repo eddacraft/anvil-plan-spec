@@ -40,6 +40,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **`aps audit` reports Ready items whose files are gone (CIB-018)** — a new
+  advisory finding, **A005**, lists each path in `Files:` that matches nothing git
+  tracks. Globs and brace lists are expanded, and `(new)` after a path marks one
+  the item will create. A005 never makes the audit fail on its own. Rust and bash
+  agree.
+
 - **Optional `Superseded` work-item state (CIB-017)** — for work closed without
   being delivered, with `Removed` as an alias and room for a reason, such as
   `Superseded by ADR-12`. Such an item is never offered, cannot be started, does
