@@ -294,6 +294,77 @@ function Test-W005ReadyNoItems {
     }
 }
 
+# W027: a hand-written N/M count that disagrees with the module's work items
+# (CIB-020). It may be in a Progress column of the metadata table or on a
+# "- **Progress:**" line outside the work items. A count of coordinated items is
+# about other modules, and a journal module has its own rules (D-013).
+function Test-W027Progress {
+    param([string]$File)
+    $lines = @(Get-Content -LiteralPath $File -ErrorAction SilentlyContinue)
+
+    # Collect (line, value) pairs: the table's first data row, then list lines.
+    $stated = [System.Collections.ArrayList]::new()
+    $col = -1
+    $headerSeen = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -notmatch '^\|') { continue }
+        $isIdHeader = $lines[$i] -match '^\| *ID *\|'
+        if (-not $headerSeen -and -not $isIdHeader) { continue }
+        $cells = @(($lines[$i] -split '\|') | ForEach-Object { $_.Trim() })
+        if (-not $headerSeen) {
+            $headerSeen = $true
+            $col = [array]::IndexOf($cells, 'Progress')
+            if ($col -lt 0) { break }
+            continue
+        }
+        if ($isIdHeader -or $lines[$i] -match '^[|: -]+$') { continue }
+        if ($col -lt $cells.Count) {
+            if ($cells[$col] -match '^journal') { return }
+            $null = $stated.Add(@(($i + 1), $cells[$col]))
+        }
+        break
+    }
+    $fence = $false
+    $inItem = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^(```|~~~)') { $fence = -not $fence; continue }
+        if ($fence) { continue }
+        if ($lines[$i] -match '^###? ') { $inItem = $lines[$i] -match '^### [A-Za-z]+-[0-9]+:'; continue }
+        if (-not $inItem -and $lines[$i] -cmatch '^- \*\*Progress:\*\*(.*)$') {
+            $null = $stated.Add(@(($i + 1), $Matches[1]))
+        }
+    }
+
+    $counts = @(foreach ($pair in $stated) {
+        if ($pair[1] -match 'coordinated') { continue }
+        # A digit or slash after the count would make it a date.
+        if ($pair[1] -match '^\s*([0-9]{1,6})\s*/\s*([0-9]{1,6})(?![0-9/])') {
+            [pscustomobject]@{ Line = $pair[0]; Done = [int]$Matches[1]; Total = [int]$Matches[2] }
+        }
+    })
+    if ($counts.Count -eq 0) { return }
+
+    $total = 0
+    $finished = 0
+    $closed = 0
+    foreach ($item in (Get-ApsWorkItems -FilePath $File)) {
+        $total++
+        switch (Get-ApsItemStatus -File $File -Item $item) {
+            { $_ -in @('Complete', 'Merged') } { $finished++ }
+            'Superseded' { $closed++ }
+        }
+    }
+    if ($total -eq 0) { return }
+    $note = if ($closed -gt 0) { " ($closed closed without delivery)" } else { '' }
+
+    foreach ($count in $counts) {
+        # Items closed without delivery may be left out of the total.
+        if ($count.Done -eq $finished -and $count.Total -in @($total, ($total - $closed))) { continue }
+        Add-ApsResult -Path $File -Type "warning" -Code "W027" `
+            -Message "Progress says $($count.Done)/$($count.Total), but $finished of $total work items are finished$note" -Line "$($count.Line)"
+    }
+}
+
 # Run all module/simple rules
 function Invoke-ApsModuleLint {
     param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{}, [string[]]$ClosedIds = @())
@@ -312,6 +383,7 @@ function Invoke-ApsModuleLint {
     Test-W002ConductorRefs -File $File -TreeIds $TreeIds
     Test-W022Packages -File $File
     Test-W023Reasoning -File $File
+    Test-W027Progress -File $File
 
     if (Test-ApsSection -FilePath $File -SectionHeader "## Work Items") {
         if (-not (Invoke-ApsWorkItemLint -File $File -TreeIds $TreeIds -ChildIds $ChildIds -ClosedIds $ClosedIds)) { $hasErrors = $true }

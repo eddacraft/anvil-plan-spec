@@ -258,6 +258,62 @@ check_w005_ready_no_items() {
   fi
 }
 
+# W027: a hand-written N/M count that disagrees with the module's work items
+# (CIB-020). It may be in a Progress column of the metadata table or on a
+# "- **Progress:**" line outside the work items. A count of coordinated items is
+# about other modules, and a journal module has its own rules (D-013).
+check_w027_progress() {
+  local file="$1"
+  local cell line value
+  local -a at=() says_done=() says_total=()
+
+  cell=$(get_module_column "$file" "Progress" lines)
+  value="${cell#*:}"
+  [[ "${value,,}" != journal* ]] || return 0
+
+  while IFS=: read -r line value; do
+    [[ "${value,,}" != *coordinated* ]] || continue
+    # A digit or slash after the count would make it a date.
+    [[ "$value" =~ ^[[:space:]]*([0-9]{1,6})[[:space:]]*/[[:space:]]*([0-9]{1,6})([^0-9/].*)?$ ]] || continue
+    at+=("$line")
+    says_done+=("$((10#${BASH_REMATCH[1]}))")
+    says_total+=("$((10#${BASH_REMATCH[2]}))")
+  done < <(
+    printf '%s\n' "$cell"
+    awk '
+      { sub(/\r$/, "") }
+      /^(```|~~~)/ { fence = !fence; next }
+      fence { next }
+      /^###? / { in_item = ($0 ~ /^### [A-Za-z]+-[0-9]+:/); next }
+      !in_item && sub(/^- \*\*Progress:\*\*/, "") { print NR ":" $0 }
+    ' "$file"
+  )
+  [[ ${#at[@]} -gt 0 ]] || return 0
+
+  local total=0 finished=0 closed=0 header content note=""
+  while IFS=: read -r line header; do
+    [[ -n "$header" ]] || continue
+    total=$((total + 1))
+    content=$(orch_plain_content "$file" "$line")
+    case "$(orch_item_status "$(orch_field_value "$content" "Status")" "$header")" in
+      Complete|Merged) finished=$((finished + 1)) ;;
+      Superseded) closed=$((closed + 1)) ;;
+    esac
+  done <<<"$(get_work_items "$file")"
+  [[ $total -gt 0 ]] || return 0
+  [[ $closed -eq 0 ]] || note=" ($closed closed without delivery)"
+
+  local i
+  for i in "${!at[@]}"; do
+    # Items closed without delivery may be left out of the total.
+    if ((says_done[i] == finished && (says_total[i] == total || says_total[i] == total - closed))); then
+      continue
+    fi
+    add_result "$file" "warning" "W027" \
+      "Progress says ${says_done[i]}/${says_total[i]}, but $finished of $total work items are finished$note" "${at[i]}"
+  done
+}
+
 # Run all module/simple rules
 lint_module() {
   local file="$1"
@@ -276,6 +332,7 @@ lint_module() {
   check_w002_conductor_refs "$file"
   check_w022_packages "$file"
   check_w023_reasoning "$file"
+  check_w027_progress "$file"
 
   # Check work items if the section exists
   if has_section "$file" "## Work Items"; then

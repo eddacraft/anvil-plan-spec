@@ -328,8 +328,13 @@ impl PlanFile {
     /// Generic metadata-table column read: find the `| ID |` header row,
     /// locate the named column, return the first data row's value.
     fn metadata_column(&self, name: &str) -> Option<String> {
+        self.metadata_cell(name).map(|(_, value)| value)
+    }
+
+    /// `metadata_column` with the 1-based line the value is on.
+    pub fn metadata_cell(&self, name: &str) -> Option<(usize, String)> {
         let mut col = None;
-        for line in &self.lines {
+        for (index, line) in self.lines.iter().enumerate() {
             match col {
                 None => {
                     if is_id_header_row(line) {
@@ -344,7 +349,7 @@ impl PlanFile {
                         continue;
                     }
                     let value = line.split('|').nth(idx).unwrap_or("").trim().to_string();
-                    return Some(value).filter(|v| !v.is_empty());
+                    return Some((index + 1, value)).filter(|(_, v)| !v.is_empty());
                 }
             }
         }

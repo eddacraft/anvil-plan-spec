@@ -790,6 +790,7 @@ fn lint_module(
 
     check_w022_packages(report, plan);
     check_w023_reasoning(report, plan);
+    check_w027_progress(report, plan);
 
     if plan.has_section("## Work Items") {
         lint_work_items(report, plan, tree_ids, child_ids, closed_ids);
@@ -960,6 +961,95 @@ fn check_w023_reasoning(report: &mut LintReport, plan: &PlanFile) {
             check_w023_value(report, &plan.path, rest, ln);
         }
     }
+}
+
+/// W027: a hand-written `N/M` count that disagrees with the module's work items
+/// (CIB-020). It may be in a `Progress` column of the metadata table or on a
+/// `- **Progress:**` line outside the work items. A count of coordinated items is
+/// about other modules, and a journal module has its own rules (D-013).
+fn check_w027_progress(report: &mut LintReport, plan: &PlanFile) {
+    let mut stated: Vec<(usize, String)> = Vec::new();
+    if let Some((line, value)) = plan.metadata_cell("Progress") {
+        if value.to_lowercase().starts_with("journal") {
+            return;
+        }
+        stated.push((line, value));
+    }
+    let (mut fence, mut in_item) = (false, false);
+    for (index, line) in plan.lines.iter().enumerate() {
+        if line.starts_with("```") || line.starts_with("~~~") {
+            fence = !fence;
+        } else if fence {
+            continue;
+        } else if line.starts_with("## ") || line.starts_with("### ") {
+            in_item = parser::parse_work_item_id(line).is_some();
+        } else if !in_item && let Some(value) = line.strip_prefix("- **Progress:**") {
+            stated.push((index + 1, value.to_string()));
+        }
+    }
+    let stated: Vec<(usize, usize, usize)> = stated
+        .iter()
+        .filter(|(_, value)| !value.to_lowercase().contains("coordinated"))
+        .filter_map(|(line, value)| stated_count(value).map(|(done, total)| (*line, done, total)))
+        .collect();
+    if stated.is_empty() {
+        return;
+    }
+
+    let (mut total, mut done, mut closed) = (0, 0, 0);
+    for item in plan.work_items() {
+        let content = parser::outside_fences(&plan.item_content(item.line));
+        let status = parser::item_status(&parser::field_value(&content, "Status"), &item.header);
+        total += 1;
+        if crate::next::satisfies_dependency(&status) {
+            done += 1;
+        } else if status == parser::SUPERSEDED {
+            closed += 1;
+        }
+    }
+    if total == 0 {
+        return;
+    }
+
+    for (line, says_done, says_total) in stated {
+        // Items closed without delivery may be left out of the total.
+        if says_done == done && (says_total == total || says_total == total - closed) {
+            continue;
+        }
+        let note = if closed > 0 {
+            format!(" ({closed} closed without delivery)")
+        } else {
+            String::new()
+        };
+        report.add(
+            &plan.path,
+            Severity::Warning,
+            "W027",
+            format!(
+                "Progress says {says_done}/{says_total}, but {done} of {total} work items are finished{note}"
+            ),
+            Some(line),
+        );
+    }
+}
+
+/// The `N/M` at the start of a value: `^\s*[0-9]{1,6}\s*/\s*[0-9]{1,6}`, not
+/// followed by another digit or slash, which would make it a date.
+fn stated_count(value: &str) -> Option<(usize, usize)> {
+    let number = |text: &str| {
+        let end = text
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(text.len());
+        (1..=6)
+            .contains(&end)
+            .then(|| (text[..end].parse().ok(), text[end..].to_string()))
+    };
+    let (done, rest) = number(value.trim_start())?;
+    let (total, rest) = number(rest.trim_start().strip_prefix('/')?.trim_start())?;
+    if rest.starts_with('/') {
+        return None;
+    }
+    Some((done?, total?))
 }
 
 /// W002: a conductor module's coordination sections reference a work-item ID

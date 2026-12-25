@@ -198,10 +198,12 @@ get_module_type() {
 
 # Generic metadata-table column read: find the `| ID |` header row, locate the
 # named column, print the first data row's value (empty when the column is
-# absent). Mirrors the Rust `metadata_column`. Usage: get_module_column "file" "Name"
+# absent). Mirrors the Rust `metadata_column`. With a third argument, a value is
+# printed after its line number, as "12:value".
+# Usage: get_module_column "file" "Name" [lines]
 get_module_column() {
   local file="$1" name="$2"
-  awk -F '|' -v want="$name" '
+  awk -F '|' -v want="$name" -v lines="${3:-}" '
     !found && /^\| *ID *\|/ {
       for (i = 1; i <= NF; i++) {
         c = $i; gsub(/^[[:space:]]+|[[:space:]]+$/, "", c)
@@ -214,6 +216,7 @@ get_module_column() {
       if ($0 ~ /^\| *ID *\|/) next                 # repeated header
       if ($0 ~ /^[|: -]+$/) next                   # separator row (|---|---|)
       v = $pcol; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+      if (v != "" && lines) v = NR ":" v
       print v; exit
     }
   ' "$file"
