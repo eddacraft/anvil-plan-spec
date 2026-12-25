@@ -629,7 +629,7 @@ is promoted back to the relevant module.
 
 ### CIB-017: Add an optional closed-without-delivery state
 
-- **Status:** In Progress
+- **Status:** Complete: 2026-12-25
 - **Promoted:** auto 2026-12-25
 - **Intent:** Let a plan record work that was closed without being delivered,
   without orchestration reading it as unknown and silently stranding its
@@ -790,7 +790,7 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 17/23 work items Complete
+- **Progress:** 18/23 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -813,6 +813,7 @@ is promoted back to the relevant module.
   build. CIB-016 to CIB-020, CIB-022, and CIB-023 were promoted to Ready on
   2026-12-25 (PROMO-005). CIB-016 (finished items recognised by header suffix,
   `Released`, or `Shipped`) completed on 2026-12-25.
+  CIB-017 (optional `Superseded` state and W025) completed on 2026-12-25.
 
 ## Decisions
 
