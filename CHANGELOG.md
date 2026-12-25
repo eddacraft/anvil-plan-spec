@@ -40,6 +40,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Cross-module callouts (CIB-023)** — the rules describe `Coordinates with:`,
+  `Supersedes:`, and `Superseded by:` as optional notes for readers that do not
+  affect dependencies.
+
 - **Triage fields for standing intake modules (CIB-022)** — the rules and the
   conductor-module guide describe optional `Priority:` and `Currency:` work-item
   fields with suggested values. Lint does not check them.
