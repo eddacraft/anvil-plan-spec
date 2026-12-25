@@ -108,6 +108,7 @@ FIXTURES=(
   "routing/plans"
   "link-root/plans"
   "merged/plans"
+  "terminal-suffix/plans"
   "promote/plans"
 )
 
@@ -193,7 +194,7 @@ echo ""
 # Export parity (INTEGRATIONS-002): `aps export` must be byte-identical
 # between bash and Rust — exit code included. (No PowerShell surface,
 # matching the next/rollup precedent.)
-EXPORT_FIXTURES=("valid" "monorepo/plans" "pkgnext/plans" "orchestrate/plans" "merged/plans")
+EXPORT_FIXTURES=("valid" "monorepo/plans" "pkgnext/plans" "orchestrate/plans" "merged/plans" "terminal-suffix/plans")
 for fx in "${EXPORT_FIXTURES[@]}"; do
   target="$SCRIPT_DIR/fixtures/$fx"
   b=$("$BASH_APS" export --plans "$target" 2>&1); brc=$?
@@ -252,6 +253,41 @@ for step in "${merged_steps[@]}"; do
   fi
 done
 rm -rf "$MERGED_TMP"
+
+echo ""
+
+# Finished items written as a header suffix or as Released / Shipped (CIB-016).
+SUFFIX_TMP="$(mktemp -d)"
+cp -R "$SCRIPT_DIR/fixtures/terminal-suffix" "$SUFFIX_TMP/bash"
+cp -R "$SCRIPT_DIR/fixtures/terminal-suffix" "$SUFFIX_TMP/rust"
+suffix_steps=(
+  "graph"
+  "next"
+  "next suffix"
+  "audit --no-run"
+  "start SFX-001"
+  "start SFX-003"
+  "start SFX-009"
+  "start SFX-004"
+  "complete SFX-005"
+  "complete SFX-003"
+)
+for step in "${suffix_steps[@]}"; do
+  read -r -a step_args <<<"$step"
+  b=$(cd "$SUFFIX_TMP/bash" && "$BASH_APS" "${step_args[@]}" --plans plans 2>&1 </dev/null); brc=$?
+  r=$(cd "$SUFFIX_TMP/rust" && "$MERGED_RUST" "${step_args[@]}" --plans plans 2>&1 </dev/null); rrc=$?
+  r=${r//"$SUFFIX_TMP/rust"/"$SUFFIX_TMP/bash"}
+  if [[ "$b" == "$r" && $brc -eq $rrc ]] &&
+    diff -r "$SUFFIX_TMP/bash/plans" "$SUFFIX_TMP/rust/plans" >/dev/null; then
+    echo -e "${GREEN}OK${NC} terminal-suffix: $step (rc=$brc)"
+  else
+    echo -e "${RED}DIVERGE${NC} terminal-suffix: $step bash vs Rust (rc $brc vs $rrc):"
+    diff <(printf '%s\n' "$b") <(printf '%s\n' "$r") | sed 's/^/    /' | head -10
+    diff -r "$SUFFIX_TMP/bash/plans" "$SUFFIX_TMP/rust/plans" | sed 's/^/    /' | head -10
+    fail=1
+  fi
+done
+rm -rf "$SUFFIX_TMP"
 
 echo ""
 

@@ -15,6 +15,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Finished items are recognised however they are written (CIB-016)** —
+  `aps next`, `start`, `complete`, `graph`, `export`, and `audit` now read a
+  `Released` or `Shipped` status, and a header suffix such as `— Done` or
+  `— Merged 2026-12-01 via PR #9` on an item with no `Status:` field.
+  Previously such an item could be offered as Ready, or block its dependants.
+  `aps audit` now verifies these items, running any Validation command they
+  carry. Rust and bash agree.
+
 - **Bash lint no longer reports a present field as missing (ISS-033)** — a
   timing bug in the bash CLI could occasionally cause a false finding such as
   E005, or make `aps promote` hold an eligible item. Rust and PowerShell were

@@ -212,11 +212,8 @@ impl PlanGraph {
                         continue;
                     };
                     let content = plan.item_content(item.line);
-                    let mut status = parser::field_value(&content, "Status");
-                    if status.is_empty() && item.header.contains("Complete") {
-                        status = "Complete".to_string();
-                    }
-                    let status = parser::normalize_status(&status, "Ready");
+                    let status =
+                        parser::item_status(&parser::field_value(&content, "Status"), &item.header);
                     let deps = parser::field_value(&content, "Dependencies");
 
                     graph.items.push(WorkItem {
