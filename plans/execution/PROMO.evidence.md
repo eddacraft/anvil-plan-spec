@@ -131,6 +131,8 @@ Changes with the setting off:
   and REL-006, which has an Approval Gate, stayed Draft.
 - Bash and Rust wrote identical files. A second run promoted nothing.
 - `aps next` offered no item before the run and CIB-016 after it.
+- `aps complete PROMO-005`, run on 2026-12-25 with the setting on, changed only
+  that item. Nothing else was eligible.
 
 ## Review history
 
