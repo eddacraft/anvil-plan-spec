@@ -138,6 +138,13 @@ Say why after it, such as `Superseded by ADR-12`. It is never offered, cannot be
 started, and does not satisfy dependencies. `aps lint` warns (W025) on each Ready
 or Draft item that depends on one; re-point that item or close it too.
 
+A `Blocked` status says why, what would lift it, and when it was set, such as
+`Blocked: waiting on the vendor contract; lifts when it is signed (2026-12-25)`.
+The lift condition must be something anyone can check. When you meet a blocked or
+deferred item, check its condition against current evidence and either lift it or
+update the reason and date; do not just repeat the old reason. `aps lint` warns
+(W026) when the reason is missing.
+
 Flow: `Draft` → `Ready` → `In Progress` → (`Merged` →) `Complete`. Only
 `aps promote`, `aps start`, and `aps complete` change status; edit manually to
 reset or block.
@@ -378,7 +385,7 @@ If no Ready work item exists:
 
 After completing work:
 
-1. **Update status** — Mark work items: `In Progress`, `Complete: YYYY-MM-DD`, or `Blocked: [reason]`
+1. **Update status** — Mark work items: `In Progress`, `Complete: YYYY-MM-DD`, or `Blocked: [reason]; lifts when [condition] (YYYY-MM-DD)`
 2. **Capture discovered work** — Add as Draft items with package tags
 3. **Log discoveries** — Add issues (ISS-NNN) or questions (Q-NNN) to `plans/issues.md`
 4. **Update "What's Next"** — Remove completed, add new Ready items, re-sequence if needed

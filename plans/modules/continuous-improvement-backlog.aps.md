@@ -689,7 +689,7 @@ is promoted back to the relevant module.
 
 ### CIB-019: Require a lift condition on holds and blocks
 
-- **Status:** Ready
+- **Status:** Complete: 2026-12-25
 - **Promoted:** auto 2026-12-25
 - **Intent:** Stop `Blocked` and deferred items from staying parked on a
   reason nobody can re-check.
@@ -702,6 +702,9 @@ is promoted back to the relevant module.
 - **Identified From:** anvil-001 survey 2026-12-21: its
   `plans/project-context.md` section on re-evaluating held, blocked and
   deferred items.
+- **Results:** New lint warning W026 in Rust, bash, and PowerShell. A date alone
+  does not count as a reason; an issue number such as `#42` does. Lint does not
+  check for the lift condition, only the rules ask for it.
 - **Files:** `scaffold/plans/aps-rules.md`, `cli/src/lint.rs`,
   `lib/rules/workitem.sh`, `lib/rules/WorkItem.psm1`, `docs/usage.md`
 - **Confidence:** medium
@@ -794,7 +797,7 @@ is promoted back to the relevant module.
 ## Status Roll-up
 
 - **Concern:** Standing APS maintenance intake
-- **Progress:** 19/23 work items Complete
+- **Progress:** 20/23 work items Complete
 - **Readout:** CIB-002, CIB-003, and CIB-004 are complete with native Windows
   CI evidence. CIB-001 (plan status consolidated into `aps-planning`) completed on 2026-12-19. CIB-005
   (plan-doctor false positives, issue #132) and CIB-006 (release-lint three-CLI
@@ -820,6 +823,7 @@ is promoted back to the relevant module.
   CIB-017 (optional `Superseded` state and W025) completed on 2026-12-25.
   CIB-018 (`aps audit` reports Ready items whose files are gone) completed on
   2026-12-25.
+  CIB-019 (lift conditions on blocked items, and W026) completed on 2026-12-25.
 
 ## Decisions
 

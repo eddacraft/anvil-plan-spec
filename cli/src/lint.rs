@@ -1080,6 +1080,7 @@ fn lint_work_items(
         check_w018_terminal_validation(report, plan, &item.header, item.line, &module_status);
         check_w024_ready_questions(report, plan, &item.header, item.line);
         check_w025_closed_dependency(report, plan, &item.header, item.line, child_ids, closed_ids);
+        check_w026_blocked_reason(report, plan, &item.header, item.line);
     }
 }
 
@@ -1141,6 +1142,37 @@ fn check_w025_closed_dependency(
             );
         }
     }
+}
+
+/// W026: a Blocked work item that does not say why (CIB-019). A date on its own is
+/// not a reason.
+fn check_w026_blocked_reason(report: &mut LintReport, plan: &PlanFile, header: &str, line: usize) {
+    let content = parser::outside_fences(&plan.item_content(line));
+    let status = parser::field_value(&content, "Status");
+    let letters = status.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
+    if let Some(reason) = letters.strip_prefix("Blocked")
+        && !has_words(reason)
+    {
+        report.add(
+            &plan.path,
+            Severity::Warning,
+            "W026",
+            format!("{header}: Blocked with no reason"),
+            Some(line),
+        );
+    }
+}
+
+/// True when text holds anything besides digits, spaces, and punctuation. `#`
+/// counts, because `#42` names an issue.
+fn has_words(text: &str) -> bool {
+    text.chars().any(|c| {
+        c == '#'
+            || !(c.is_whitespace()
+                || c.is_ascii_digit()
+                || c.is_ascii_punctuation()
+                || matches!(c, '—' | '–' | '…'))
+    })
 }
 
 /// W018: terminal work item missing Validation in an active module —
