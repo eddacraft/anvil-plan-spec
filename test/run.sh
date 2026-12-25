@@ -312,6 +312,10 @@ grep -qE "A00[0-9].*DEMO-00[167]" <<<"$output" && fail "false finding on DEMO-00
 [[ $(echo "$output" | grep -c "A004") -eq 1 ]] || fail "expected exactly one A004"
 pass
 
+# Test 26a: A005 against a real git repository (CIB-018)
+echo -n "Test: audit reports Ready items with missing files... "
+run_script audit-files.sh "audit files tests failed"
+
 # Test 27: aps audit --json emits valid JSON with finding codes
 # (stderr carries the execution notice and must stay out of the JSON stream)
 echo -n "Test: audit JSON output valid... "

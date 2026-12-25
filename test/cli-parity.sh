@@ -424,6 +424,18 @@ done
 
 echo ""
 
+# Missing-files parity (CIB-018): A005 needs a git repository, so its own script
+# builds one and holds bash and Rust to the same expected text.
+if out=$(APS_RUST_BIN="$MERGED_RUST" bash "$SCRIPT_DIR/audit-files.sh" 2>&1); then
+  echo -e "${GREEN}OK${NC} audit missing files"
+else
+  echo -e "${RED}DIVERGE${NC} audit missing files:"
+  printf '%s\n' "$out" | sed 's/^/    /'
+  fail=1
+fi
+
+echo ""
+
 # Managed skill marker parity (INSTALL-020 / D-042): the `.aps-managed.json`
 # sidecar must be byte-identical no matter which CLI wrote it — same JSON
 # shape, same per-file hashes, same bundle digest, same cliVersion. Rust

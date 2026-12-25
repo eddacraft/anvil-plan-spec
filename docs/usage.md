@@ -437,11 +437,18 @@ Findings: 4 (23 items audited)
 | A002 | Understated — `Draft` item whose `Files` already exist with content  |
 | A003 | Stale — `Ready` item in a module with no recent `**Last reviewed:**` |
 | A004 | Broken link — index `## Modules` link points to a non-existent file, or outside the plan root (`outside-root:`) |
+| A005 | Missing files — `Ready` item whose `Files` name something git does not track (advisory) |
+
+A005 usually means files were moved or deleted since the item was written. Paths
+may be relative to the plan's parent directory or to the repository root, and may
+use `*`, `?`, `**`, and `{a,b}`. Write `(new)` after a path the item will create,
+as in `` `src/pay/refund.ts` (new) ``, so that it is not reported. The check is
+skipped outside a git repository.
 
 Options: `--json` for machine-readable output, `--no-run` to skip executing
 validation commands (verification reports `PARTIAL`; no A001 findings),
 `--stale-days N` to tune the threshold (also via `APS_STALE_DAYS`). Exit
-code is non-zero when there are findings, so it slots into CI as a deeper,
+code is non-zero when there are findings other than A005, so it slots into CI as a deeper,
 optional companion to `aps lint`.
 
 > **Warning:** by default the audit _executes_ backtick `Validation` commands

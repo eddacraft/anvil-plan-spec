@@ -3,9 +3,11 @@
 //! Ports `cmd_audit` from lib/audit.sh: verify recorded plan state against
 //! reality. A001 overstated (Complete whose Validation fails), A002
 //! understated (Draft whose Files exist), A003 stale (Ready in a module with
-//! no recent review), A004 broken index links. Complete items without a
+//! no recent review), A004 broken index links, A005 missing files (Ready whose
+//! Files match nothing git tracks; advisory). Complete items without a
 //! runnable Validation report PARTIAL, not a finding.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::{env, fs};
@@ -455,6 +457,274 @@ fn audit_ready_item(graph: &PlanGraph, idx: usize, stale_days: i64, findings: &m
     }
 }
 
+/// Most paths one brace list may expand to before its entry is ignored.
+const MAX_EXPANSION: usize = 256;
+
+/// Paths named by a `Files:` value, with brace lists expanded
+/// (`audit_file_paths`). Entries marked `(new)`, prose, placeholders, and paths
+/// outside the repository are left out.
+fn file_paths(field: &str) -> Vec<String> {
+    let mut entries: Vec<(String, bool)> = Vec::new();
+    let (mut text, mut note) = (String::new(), String::new());
+    let (mut tick, mut is_new) = (false, false);
+    let (mut braces, mut parens) = (0usize, 0usize);
+
+    let mut finish = |text: &mut String, is_new: &mut bool| {
+        // A marker that wrapped onto its own line belongs to the entry before it.
+        if text.trim().is_empty() {
+            if *is_new && let Some(last) = entries.last_mut() {
+                last.1 = true;
+            }
+        } else {
+            entries.push((text.trim().to_string(), *is_new));
+        }
+        text.clear();
+        *is_new = false;
+    };
+
+    for c in field.chars() {
+        if parens > 0 {
+            match c {
+                '(' => parens += 1,
+                ')' => parens -= 1,
+                _ => {}
+            }
+            if parens == 0 {
+                is_new |= note == "new";
+            } else {
+                note.push(c);
+            }
+            continue;
+        }
+        match c {
+            '(' if !tick && (text.is_empty() || text.ends_with([' ', '\t'])) => {
+                parens = 1;
+                note.clear();
+            }
+            ',' | '\n' if !tick && braces == 0 => finish(&mut text, &mut is_new),
+            '\n' => {}
+            _ => {
+                match c {
+                    '`' => {
+                        tick = !tick;
+                        braces = 0;
+                    }
+                    '{' => braces += 1,
+                    '}' => braces = braces.saturating_sub(1),
+                    _ => {}
+                }
+                text.push(c);
+            }
+        }
+    }
+    finish(&mut text, &mut is_new);
+
+    let mut paths: Vec<String> = Vec::new();
+    for (entry, _) in entries.iter().filter(|(_, is_new)| !is_new) {
+        let candidates: Vec<&str> = if entry.contains('`') {
+            // Code spans only; the last piece is outside one, or never closed.
+            let pieces: Vec<&str> = entry.split('`').collect();
+            let last = pieces.len() - 1;
+            pieces[..last].iter().skip(1).step_by(2).copied().collect()
+        } else {
+            vec![entry]
+        };
+        for candidate in candidates {
+            let Some(path) = plain_path(candidate) else {
+                continue;
+            };
+            let mut expanded = Vec::new();
+            if !expand_braces(path, &mut expanded) {
+                continue;
+            }
+            for path in expanded {
+                // A brace that is not a list is a placeholder, such as `{name}`.
+                if !path.contains(['{', '}']) && !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
+        }
+    }
+    paths
+}
+
+/// The text as a path inside the repository, or None when it does not look like
+/// one (`audit_plain_path`).
+fn plain_path(text: &str) -> Option<&str> {
+    let path = text.trim().trim_end_matches('.');
+    let path = path.strip_prefix("./").unwrap_or(path);
+    // `file.rs:12` names a line in the file.
+    let path = match path.rsplit_once(':') {
+        Some((file, line)) if !line.is_empty() && line.chars().all(|c| c.is_ascii_digit()) => file,
+        _ => path,
+    };
+    let is_path = path.contains(['/', '.'])
+        && !path.starts_with(['/', '~', '$'])
+        && !path.contains(char::is_whitespace)
+        && !path.contains(['<', '>', '…'])
+        && !["..", "://", "](", "()"].iter().any(|s| path.contains(s))
+        && !path.eq_ignore_ascii_case("n/a");
+    is_path.then_some(path.trim_end_matches('/'))
+}
+
+/// Expand every `{a,b}` list in a path, as a shell would. False when there are
+/// too many results.
+fn expand_braces(path: &str, out: &mut Vec<String>) -> bool {
+    let mut from = 0;
+    while let Some(open) = path[from..].find('{').map(|at| from + at) {
+        let mut depth = 0;
+        let mut commas = Vec::new();
+        for (at, c) in path.char_indices().skip_while(|(at, _)| *at < open) {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                ',' if depth == 1 => commas.push(at),
+                _ => {}
+            }
+            if depth > 0 {
+                continue;
+            }
+            if commas.is_empty() {
+                break;
+            }
+            commas.push(at);
+            let mut start = open + 1;
+            for end in commas {
+                let one = format!("{}{}{}", &path[..open], &path[start..end], &path[at + 1..]);
+                if !expand_braces(&one, out) {
+                    return false;
+                }
+                start = end + 1;
+            }
+            return true;
+        }
+        from = open + 1;
+    }
+    out.push(path.to_string());
+    out.len() <= MAX_EXPANSION
+}
+
+/// True when a pattern names a file, or a directory above it. `*` and `?` stay
+/// within one path component and `**` crosses them; `[` is literal, because it
+/// is common in route file names.
+fn names_file(pattern: &[char], file: &[char]) -> bool {
+    match pattern {
+        [] => file.is_empty() || file[0] == '/',
+        ['*', '*', '/', rest @ ..] => {
+            names_file(rest, file)
+                || (0..file.len()).any(|at| file[at] == '/' && names_file(rest, &file[at + 1..]))
+        }
+        ['*', '*', rest @ ..] => (0..=file.len()).any(|at| names_file(rest, &file[at..])),
+        ['*', rest @ ..] => {
+            let end = file.iter().position(|c| *c == '/').unwrap_or(file.len());
+            (0..=end).any(|at| names_file(rest, &file[at..]))
+        }
+        ['?', rest @ ..] => file.first().is_some_and(|c| *c != '/') && names_file(rest, &file[1..]),
+        [c, rest @ ..] => file.first() == Some(c) && names_file(rest, &file[1..]),
+    }
+}
+
+/// What git tracks in the repository around a plan tree.
+struct Tracked {
+    /// Path from the repository root to the directory holding the plan tree.
+    prefix: String,
+    files: Vec<Vec<char>>,
+}
+
+impl Tracked {
+    /// None when the directory is not in a git repository, or nothing is tracked
+    /// yet (`audit_load_tracked`).
+    fn load(base: &Path) -> Option<Self> {
+        let git = |dir: &Path, args: &[&str]| {
+            let output = Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(args)
+                .stderr(Stdio::null())
+                .output()
+                .ok()?;
+            output
+                .status
+                .success()
+                .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+        };
+        let top = git(base, &["rev-parse", "--show-toplevel"])?;
+        let prefix = git(base, &["rev-parse", "--show-prefix"])?;
+        let files = git(
+            Path::new(top.trim_end()),
+            &[
+                "-c",
+                "core.quotePath=false",
+                "ls-files",
+                "--recurse-submodules",
+            ],
+        )?;
+        let files: Vec<Vec<char>> = files.lines().map(|f| f.chars().collect()).collect();
+        (!files.is_empty()).then(|| Self {
+            prefix: prefix.trim_end().to_string(),
+            files,
+        })
+    }
+
+    /// Paths may be relative to the plan tree's parent or to the repository root.
+    fn has(&self, path: &str) -> bool {
+        let from_root: Vec<char> = path.chars().collect();
+        let from_plan: Vec<char> = self.prefix.chars().chain(path.chars()).collect();
+        self.files
+            .iter()
+            .any(|file| names_file(&from_root, file) || names_file(&from_plan, file))
+    }
+}
+
+/// A005: a Ready item whose `Files:` names something git does not track
+/// (CIB-018, `audit_ready_files`).
+fn audit_ready_files(
+    graph: &PlanGraph,
+    idx: usize,
+    tracked: &mut HashMap<String, Option<Tracked>>,
+    findings: &mut Vec<Finding>,
+) {
+    let item = &graph.items[idx];
+    if !matches!(
+        graph.module_status(&item.module, &item.child),
+        "Ready" | "In Progress"
+    ) {
+        return;
+    }
+    let Ok(plan) = parser::PlanFile::load(&item.file) else {
+        return;
+    };
+    let paths = file_paths(&parser::field_value(&plan.item_content(item.line), "Files"));
+    if paths.is_empty() {
+        return;
+    }
+
+    let plan_root = item
+        .file
+        .rsplit_once("/modules/")
+        .map_or(".", |(root, _)| root);
+    let base = match Path::new(plan_root).parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let tracked = tracked
+        .entry(plan_root.to_string())
+        .or_insert_with(|| Tracked::load(base));
+    let Some(tracked) = tracked else {
+        return;
+    };
+
+    let missing: Vec<String> = paths.into_iter().filter(|p| !tracked.has(p)).collect();
+    if !missing.is_empty() {
+        findings.push(Finding {
+            code: "A005",
+            item: item.id.clone(),
+            module: item.module.clone(),
+            detail: format!("missing-files: not tracked by git: {}", missing.join(", ")),
+        });
+    }
+}
+
 fn print_text(audited: usize, verifications: &[Verification], findings: &[Finding]) {
     println!("APS Audit");
     println!();
@@ -576,6 +846,7 @@ pub fn cmd_audit(
     let mut verifications: Vec<Verification> = Vec::new();
     let mut findings: Vec<Finding> = Vec::new();
     let mut audited = 0usize;
+    let mut tracked = HashMap::new();
 
     for idx in 0..graph.items.len() {
         if !graph.matches_child(&graph.items[idx], child_scope) {
@@ -602,6 +873,7 @@ pub fn cmd_audit(
             }
             "Ready" => {
                 audit_ready_item(&graph, idx, stale_days, &mut findings);
+                audit_ready_files(&graph, idx, &mut tracked, &mut findings);
                 audited += 1;
             }
             _ => {}
@@ -622,7 +894,8 @@ pub fn cmd_audit(
         print_text(audited, &verifications, &findings);
     }
 
-    if findings.is_empty() { 0 } else { 1 }
+    // A005 is advisory: it never fails the audit on its own.
+    i32::from(findings.iter().any(|finding| finding.code != "A005"))
 }
 
 #[cfg(test)]
@@ -639,6 +912,49 @@ mod tests {
         assert!(glob_match("a?c", "abc"));
         assert!(!glob_match("*.rs", "main.txt"));
         assert!(glob_match("*", "anything"));
+    }
+
+    #[test]
+    fn file_paths_reads_the_forms_plans_use() {
+        for (field, expected) in [
+            ("src/a.rs, src/b.rs", "src/a.rs src/b.rs"),
+            (
+                "`cli/src/{a,b}.rs`,\n`docs/`",
+                "cli/src/a.rs cli/src/b.rs docs",
+            ),
+            ("`a/{x,y/{1,2}}.md`", "a/x.md a/y/1.md a/y/2.md"),
+            ("`src/a.rs` (new), `src/b.rs`", "src/b.rs"),
+            ("`src/a.rs`\n(new), src/b.rs (new)", ""),
+            (
+                "`src/a.rs` (was b.rs, c.rs), src/d.rs:12",
+                "src/a.rs src/d.rs",
+            ),
+            ("`app/(auth)/page.tsx`, ./x.md", "app/(auth)/page.tsx x.md"),
+            ("TBD, None, N/A, etc., see docs/x.md", ""),
+            ("../other/x.md, /etc/hosts, ~/x.md, https://e.org/x", ""),
+            ("`plans/{name}.md`, `<ID>.md`, [Likely files]", ""),
+            ("src/a.rs, src/a.rs", "src/a.rs"),
+        ] {
+            assert_eq!(file_paths(field).join(" "), expected, "{field:?}");
+        }
+        assert!(file_paths(&format!("x{}.rs", "{a,b}".repeat(40))).is_empty());
+    }
+
+    #[test]
+    fn patterns_name_files_and_directories() {
+        let names = |pattern: &str, file: &str| {
+            let chars = |s: &str| s.chars().collect::<Vec<char>>();
+            names_file(&chars(pattern), &chars(file))
+        };
+        assert!(names("src/a.rs", "src/a.rs"));
+        assert!(names("src", "src/deep/a.rs"));
+        assert!(names("src/*.rs", "src/a.rs"));
+        assert!(names("src/**/*.rs", "src/a.rs"));
+        assert!(names("src/**/*.rs", "src/x/y/a.rs"));
+        assert!(names("app/[id]/?.ts", "app/[id]/a.ts"));
+        assert!(!names("src/*.rs", "src/x/a.rs"));
+        assert!(!names("src/a", "src/a.rs"));
+        assert!(!names("a.rs", "src/a.rs"));
     }
 
     #[test]
