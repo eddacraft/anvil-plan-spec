@@ -249,4 +249,30 @@ for id in 002 004 006 008 010 012 014; do
   assert_contains "$output" "Marked SFX-$id as In Progress"
 done
 
+# --- items closed without delivery (CIB-017) ---
+
+cp -r "$ROOT/test/fixtures/superseded" "$WORK_DIR/superseded"
+CLOSED_PLANS="$WORK_DIR/superseded/plans"
+
+output=$("$APS" graph --plans "$CLOSED_PLANS")
+for expected in "SUP-001 [Superseded]" "SUP-002 [Superseded]" "SUP-005 [Superseded]" \
+  "COR-001 [Superseded]" "<- SUP-001[Superseded]" "SUP-008 [Ready]"; do
+  assert_contains "$output" "$expected"
+done
+
+# Neither the closed items nor their dependants are offered
+output=$("$APS" next --plans "$CLOSED_PLANS")
+assert_contains "$output" "SUP-008: Remove the superseded banner"
+
+for step in "SUP-001:has status 'Superseded' - cannot start" "SUP-003:has unmet dependencies"; do
+  if output=$("$APS" start "${step%%:*}" --plans "$CLOSED_PLANS" 2>&1); then
+    printf 'Expected start %s to fail\n' "${step%%:*}" >&2
+    exit 1
+  fi
+  assert_contains "$output" "${step#*:}"
+done
+
+output=$("$APS" promote --plans "$CLOSED_PLANS")
+assert_contains "$output" "depends on SUP-002 (Superseded)"
+
 printf 'orchestrate tests passed\n'

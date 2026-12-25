@@ -296,7 +296,7 @@ function Test-W005ReadyNoItems {
 
 # Run all module/simple rules
 function Invoke-ApsModuleLint {
-    param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{})
+    param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{}, [string[]]$ClosedIds = @())
     $hasErrors = $false
 
     if (-not (Test-E001Purpose -File $File)) { $hasErrors = $true }
@@ -314,7 +314,7 @@ function Invoke-ApsModuleLint {
     Test-W023Reasoning -File $File
 
     if (Test-ApsSection -FilePath $File -SectionHeader "## Work Items") {
-        if (-not (Invoke-ApsWorkItemLint -File $File -TreeIds $TreeIds -ChildIds $ChildIds)) { $hasErrors = $true }
+        if (-not (Invoke-ApsWorkItemLint -File $File -TreeIds $TreeIds -ChildIds $ChildIds -ClosedIds $ClosedIds)) { $hasErrors = $true }
     }
 
     return (-not $hasErrors)

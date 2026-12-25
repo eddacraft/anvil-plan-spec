@@ -629,7 +629,7 @@ is promoted back to the relevant module.
 
 ### CIB-017: Add an optional closed-without-delivery state
 
-- **Status:** Ready
+- **Status:** In Progress
 - **Promoted:** auto 2026-12-25
 - **Intent:** Let a plan record work that was closed without being delivered,
   without orchestration reading it as unknown and silently stranding its
@@ -646,6 +646,12 @@ is promoted back to the relevant module.
 - **Identified From:** anvil-001 survey 2026-12-21: 42 items use
   `Superseded …` and 19 use `Removed …`. A fixture with either reads as
   `[Unknown]`; its Ready dependant is never offered and lint reports nothing.
+- **Results:** Orchestration reads `Superseded` and `Removed`, in the Status field
+  or as a header suffix, as one state. All three lints exempt it from required
+  fields, and a new warning, W025, flags each Ready or Draft item that depends on
+  one, including across modules and child plans. An ID that another item also
+  defines in a different state is not flagged. `aps release` still counts the
+  state as open (ISS-036).
 - **Files:** `cli/src/{parser,next,lint}.rs`, `lib/orchestrate.sh`,
   `lib/rules/workitem.sh`, `lib/rules/WorkItem.psm1`,
   `scaffold/plans/aps-rules.md`, `docs/usage.md`

@@ -201,9 +201,9 @@ fn read_facts(item: &WorkItem, plan: &PlanFile, report: &LintReport, duplicate: 
         }
     }
     for finding in &report.findings {
-        // E005 repeats the filled-in check above.
+        // E005 repeats the filled-in check above, and W025 the dependency check.
         if finding.path == item.file
-            && finding.code != "E005"
+            && !matches!(finding.code, "E005" | "W025")
             && finding
                 .line
                 .is_some_and(|line| (item.line..=last_line).contains(&line))

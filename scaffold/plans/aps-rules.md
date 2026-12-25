@@ -133,6 +133,11 @@ Terminal compaction may also use `Released` or `Shipped`; tools treat them like
 header suffix instead, such as `— Done` or `— Merged YYYY-MM-DD via PR #N`. A
 `Status:` field always takes precedence over the header.
 
+Optional state: `Superseded` (alias `Removed`) — closed without being delivered.
+Say why after it, such as `Superseded by ADR-12`. It is never offered, cannot be
+started, and does not satisfy dependencies. `aps lint` warns (W025) on each Ready
+or Draft item that depends on one; re-point that item or close it too.
+
 Flow: `Draft` → `Ready` → `In Progress` → (`Merged` →) `Complete`. Only
 `aps promote`, `aps start`, and `aps complete` change status; edit manually to
 reset or block.

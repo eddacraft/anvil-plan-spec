@@ -26,11 +26,12 @@ check_e005_required_fields() {
   # Terminal (completed) work items are commonly compacted to Status + a short
   # summary once shipped, with their full Intent/Expected Outcome/Validation
   # detail preserved in version history. Exempt them from the required-field
-  # checks so closeout compaction does not reopen E005. Active states
+  # checks so closeout compaction does not reopen E005. Items closed without
+  # delivery (Superseded, Removed) are exempt too. Active states
   # (Proposed/Ready/In Progress/Blocked/Draft/Deferred) are still checked.
   local status
   status=$(grep -m1 -E '^\- \*\*Status:\*\*' <<<"$content" | sed -E 's/^- \*\*Status:\*\*[[:space:]]*//')
-  if grep -qiE '^(done|complete|merged|released|shipped)\b' <<<"$status"; then
+  if grep -qiE '^(done|complete|merged|released|shipped|superseded|removed)\b' <<<"$status"; then
     return 0
   fi
 
@@ -185,6 +186,37 @@ check_w024_ready_questions() {
   fi
 }
 
+# W025: Ready or Draft work item that depends on one closed without delivery
+# (CIB-017). Nothing will ever satisfy that dependency, so a person must re-point
+# or close the item.
+check_w025_closed_dependency() {
+  local file="$1"
+  local item_header="$2"
+  local item_line="$3"
+
+  [[ "${APS_CLOSED_IDS:- }" != " " ]] || return 0
+
+  local content
+  content=$(orch_plain_content "$file" "$item_line")
+  case "$(orch_item_status "$(orch_field_value "$content" "Status")" "$item_header")" in
+    Ready|Draft) ;;
+    *) return 0 ;;
+  esac
+
+  local token id seen=" "
+  while IFS= read -r token; do
+    [[ -n "$token" ]] || continue
+    id="${token#*:}"
+    # A cross-tree reference counts only when that child is in scope (D-003).
+    if [[ "$token" == *:* && " ${APS_CHILD_IDS["${token%%:*}"]:-} " != *" $id "* ]]; then
+      continue
+    fi
+    [[ "$APS_CLOSED_IDS" == *" $id "* && "$seen" != *" $token "* ]] || continue
+    seen+="$token "
+    add_result "$file" "warning" "W025" "$item_header: depends on '$token', which was closed without delivery" "$item_line"
+  done < <(LC_ALL=C orch_dep_refs "$(orch_field_value "$content" "Dependencies")")
+}
+
 # Lint all work items in a file
 lint_work_items() {
   local file="$1"
@@ -215,6 +247,7 @@ lint_work_items() {
     check_w003_dependencies "$file" "$line_num" "$all_ids"
     check_w018_terminal_validation "$file" "$header" "$line_num" "$module_status"
     check_w024_ready_questions "$file" "$header" "$line_num"
+    check_w025_closed_dependency "$file" "$header" "$line_num"
   done <<< "$(get_work_items "$file")"
 
   $has_errors && return 1

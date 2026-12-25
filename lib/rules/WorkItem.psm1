@@ -15,8 +15,9 @@ function Test-E005RequiredFields {
     # Terminal (completed) work items are commonly compacted to Status + a short
     # summary once shipped, with full Intent/Expected Outcome/Validation detail
     # preserved in version history. Exempt them from the required-field checks.
+    # Items closed without delivery (Superseded, Removed) are exempt too.
     # Active states (Proposed/Ready/In Progress/Blocked/Draft/Deferred) are still checked.
-    if ($contentText -match '(?im)^- \*\*Status:\*\*[ \t]*(done|complete|merged|released|shipped)\b') {
+    if ($contentText -match '(?im)^- \*\*Status:\*\*[ \t]*(done|complete|merged|released|shipped|superseded|removed)\b') {
         return $true
     }
 
@@ -158,9 +159,115 @@ function Test-W024ReadyQuestions {
     }
 }
 
+# An item's lines with ``` / ~~~ blocks removed (port of orch_plain_content).
+function Get-ApsPlainContent {
+    param([string]$File, [int]$ItemLine)
+    $fence = $false
+    @(foreach ($line in (Get-ApsWorkItemContent -FilePath $File -StartLine $ItemLine)) {
+        if ($line -match '^(```|~~~)') { $fence = -not $fence; continue }
+        if (-not $fence) { $line }
+    })
+}
+
+# Value of a field, joined with its indented continuation lines (port of
+# parser::field_value).
+function Get-ApsFieldValue {
+    param([string[]]$Content, [string]$Field)
+    $prefix = "- **$Field`:**"
+    $values = @()
+    $found = $false
+    foreach ($line in $Content) {
+        if (-not $found) {
+            if ($line.StartsWith($prefix, [StringComparison]::Ordinal)) {
+                $found = $true
+                $values += $line.Substring($prefix.Length).Trim()
+            }
+            continue
+        }
+        if ($line -notmatch '^[ \t]+\S') { break }
+        $values += $line.Trim() -replace '^- ', ''
+    }
+    return (@($values | Where-Object { $_ }) -join "`n")
+}
+
+# True when a work item was closed without delivery (Superseded, or its alias
+# Removed), 'Ready' / 'Draft' when it is still waiting, and '' otherwise. Covers
+# the part of parser::item_status that W025 needs.
+function Get-ApsWaitingState {
+    param([string]$Field, [string]$Header)
+    if ($Field) {
+        if ($Field -cmatch '^[^A-Za-z]*(Superseded|Removed)') { return 'Superseded' }
+        if ($Field -cmatch '^[^A-Za-z]*Ready') { return 'Ready' }
+        if ($Field -cmatch '^[^A-Za-z]*(Draft|Proposed)') { return 'Draft' }
+        return ''
+    }
+    # Without a Status field, the last suffix such as "— Done" counts.
+    $state = $null
+    $rest = $Header
+    while ($rest -match '(—|--)') {
+        $rest = $rest.Substring($rest.IndexOf($Matches[1], [StringComparison]::Ordinal) + $Matches[1].Length)
+        if ($rest -match '^ *(superseded|removed)(?![A-Za-z0-9_])') { $state = 'Superseded' }
+        elseif ($rest -match '^ *(complete|done|merged|released|shipped)(?![A-Za-z0-9_])') { $state = '' }
+    }
+    if ($null -ne $state) { return $state }
+    if ($Header -cmatch 'Complete') { return '' }
+    return 'Ready'
+}
+
+# IDs of work items closed without delivery, for W025. An ID also defined by an
+# item in any other state is left out. (port of build_closed_ids)
+function Get-ApsClosedIds {
+    param([string[]]$Files)
+    $closed = [System.Collections.Generic.HashSet[string]]::new()
+    $open = [System.Collections.Generic.HashSet[string]]::new()
+    foreach ($file in $Files) {
+        if (-not $file.EndsWith('.aps.md', [StringComparison]::Ordinal)) { continue }
+        # Reading every item is slow, so skip files that cannot hold one.
+        $mayClose = [bool](Select-String -LiteralPath $file -Pattern 'superseded|removed' -Quiet -ErrorAction SilentlyContinue)
+        foreach ($item in (Get-ApsWorkItems -FilePath $file)) {
+            $id = $item.Header.Substring(4, $item.Header.IndexOf(':') - 4)
+            $state = ''
+            if ($mayClose) {
+                $content = Get-ApsPlainContent -File $file -ItemLine $item.LineNumber
+                $state = Get-ApsWaitingState -Field (Get-ApsFieldValue -Content $content -Field 'Status') -Header $item.Header
+            }
+            if ($state -eq 'Superseded') { $null = $closed.Add($id) } else { $null = $open.Add($id) }
+        }
+    }
+    return @($closed | Where-Object { -not $open.Contains($_) })
+}
+
+# W025: Ready or Draft work item that depends on one closed without delivery
+# (CIB-017). Nothing will ever satisfy that dependency, so a person must re-point
+# or close the item.
+function Test-W025ClosedDependency {
+    param([string]$File, [string]$ItemHeader, [int]$ItemLine, [hashtable]$ChildIds = @{}, [string[]]$ClosedIds = @())
+    if ($ClosedIds.Count -eq 0) { return }
+
+    $content = Get-ApsPlainContent -File $File -ItemLine $ItemLine
+    $state = Get-ApsWaitingState -Field (Get-ApsFieldValue -Content $content -Field 'Status') -Header $ItemHeader
+    if ($state -notin @('Ready', 'Draft')) { return }
+
+    $seen = @()
+    $deps = Get-ApsFieldValue -Content $content -Field 'Dependencies'
+    foreach ($match in [regex]::Matches($deps, '([A-Za-z0-9][A-Za-z0-9-]*:)?[A-Z]+-[0-9]+')) {
+        $token = $match.Value
+        $id = $token
+        if ($token.Contains(':')) {
+            # A cross-tree reference counts only when that child is in scope (D-003).
+            $child, $id = $token.Split(':', 2)
+            if (-not $ChildIds.ContainsKey($child) -or $id -cnotin $ChildIds[$child]) { continue }
+        }
+        if ($id -cnotin $ClosedIds -or $token -cin $seen) { continue }
+        $seen += $token
+        Add-ApsResult -Path $File -Type "warning" -Code "W025" `
+            -Message "$ItemHeader`: depends on '$token', which was closed without delivery" -Line "$ItemLine"
+    }
+}
+
 # Lint all work items in a file
 function Invoke-ApsWorkItemLint {
-    param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{})
+    param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{}, [string[]]$ClosedIds = @())
     $hasErrors = $false
 
     # Collect all work item IDs for dependency checking.
@@ -190,9 +297,10 @@ function Invoke-ApsWorkItemLint {
         Test-W003Dependencies -File $File -ItemLine $item.LineNumber -AllIds $allIds -TreeIds $TreeIds -ChildIds $ChildIds
         Test-W018TerminalValidation -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber -ModuleStatus $moduleStatus
         Test-W024ReadyQuestions -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber
+        Test-W025ClosedDependency -File $File -ItemHeader $item.Header -ItemLine $item.LineNumber -ChildIds $ChildIds -ClosedIds $ClosedIds
     }
 
     return (-not $hasErrors)
 }
 
-Export-ModuleMember -Function 'Invoke-ApsWorkItemLint'
+Export-ModuleMember -Function 'Invoke-ApsWorkItemLint', 'Get-ApsClosedIds'

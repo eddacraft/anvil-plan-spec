@@ -314,15 +314,15 @@ function Test-ApsCrossTreeModuleCollisions {
 }
 
 function Invoke-ApsFileLint {
-    param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{})
+    param([string]$File, [string[]]$TreeIds = @(), [hashtable]$ChildIds = @{}, [string[]]$ClosedIds = @())
     $fileType = Get-ApsFileType -FilePath $File
     Set-ApsFileType -Path $File -FileType $fileType
     Add-ApsFileCount
 
     switch ($fileType) {
         "index"    { return (Invoke-ApsIndexLint -File $File) }
-        "module"   { return (Invoke-ApsModuleLint -File $File -TreeIds $TreeIds -ChildIds $ChildIds) }
-        "simple"   { return (Invoke-ApsModuleLint -File $File -TreeIds $TreeIds -ChildIds $ChildIds) }
+        "module"   { return (Invoke-ApsModuleLint -File $File -TreeIds $TreeIds -ChildIds $ChildIds -ClosedIds $ClosedIds) }
+        "simple"   { return (Invoke-ApsModuleLint -File $File -TreeIds $TreeIds -ChildIds $ChildIds -ClosedIds $ClosedIds) }
         "issues"   { return (Invoke-ApsIssuesLint -File $File) }
         "design"   { return (Invoke-ApsDesignLint -File $File) }
         "release"  { return (Invoke-ApsReleaseLint -File $File) }
@@ -384,6 +384,7 @@ function Invoke-ApsLint {
         $indexFiles += @(Find-ApsFiles -Directory $troot)
     }
     $treeIds = Build-ApsIdIndex -Files $indexFiles
+    $closedIds = @(Get-ApsClosedIds -Files $indexFiles)
 
     # MONO-002: per-child ID registry feeds prefix-aware W003; W020 surfaces
     # cross-tree ID collisions when a federation parent is in scope.
@@ -394,7 +395,7 @@ function Invoke-ApsLint {
 
     # Lint each file
     foreach ($file in $files) {
-        $null = Invoke-ApsFileLint -File $file -TreeIds $treeIds -ChildIds $childIds
+        $null = Invoke-ApsFileLint -File $file -TreeIds $treeIds -ChildIds $childIds -ClosedIds $closedIds
 
         # Mark file as valid if no issues were added
         if (-not (Test-ApsFileHasResults -Path $file)) {
